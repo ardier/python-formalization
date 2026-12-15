@@ -32,983 +32,983 @@ open PyLean.Registry
 set_option maxRecDepth 8192
 
 def entries : List Entry := [
-  { id := "tharkun-bytes-ops-capitalize-idempotent", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.capitalize"]
+  { id := "tharkun-bytes-ops-capitalize-idempotent", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_capitalize"]
     statement := "For all inputs satisfying the exact type and operation premises, b.capitalize().capitalize() == b.capitalize()"
     source := "Tharkun catalogue bytes-ops:capitalize-idempotent"
     status := .proven, prop := ``BytesOpsCapitalizeIdempotent, thm := some ``bytesOpsCapitalizeIdempotent_proven },
   { id := "tharkun-bytes-ops-concat-assoc", pyFile := "Objects/bytesobject.c"
-    pyFns := ["operator.add"]
+    pyFns := ["_PyBytes_Concat"]
     statement := "For all inputs satisfying the exact type and operation premises, (b + c) + d == b + (c + d)"
     source := "Tharkun catalogue bytes-ops:concat-assoc"
     status := .proven, prop := ``BytesOpsConcatAssoc, thm := some ``bytesOpsConcatAssoc_proven },
   { id := "tharkun-bytes-ops-concat-empty-left", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["_PyBytes_Concat"]
     statement := "For all inputs satisfying the exact type and operation premises, b'' + b == b"
     source := "Tharkun catalogue bytes-ops:concat-empty-left"
     status := .proven, prop := ``BytesOpsConcatEmptyLeft, thm := some ``bytesOpsConcatEmptyLeft_proven },
   { id := "tharkun-bytes-ops-concat-empty-right", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["_PyBytes_Concat"]
     statement := "For all inputs satisfying the exact type and operation premises, b + b'' == b"
     source := "Tharkun catalogue bytes-ops:concat-empty-right"
     status := .proven, prop := ``BytesOpsConcatEmptyRight, thm := some ``bytesOpsConcatEmptyRight_proven },
   { id := "tharkun-bytes-ops-concat-length", pyFile := "Objects/bytesobject.c"
-    pyFns := ["len"]
+    pyFns := ["_PyBytes_Concat", "builtin_len", "bytes_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(b + t) == len(b) + len(t)"
     source := "Tharkun catalogue bytes-ops:concat-length"
     status := .proven, prop := ``BytesOpsConcatLength, thm := some ``bytesOpsConcatLength_proven },
   { id := "tharkun-bytes-ops-encode-decode-roundtrip", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.decode", "str.encode"]
+    pyFns := ["bytes_decode_impl", "unicode_encode_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.encode().decode() == s"
     source := "Tharkun catalogue bytes-ops:encode-decode-roundtrip"
     status := .proven, prop := ``BytesOpsEncodeDecodeRoundtrip, thm := some ``bytesOpsEncodeDecodeRoundtrip_proven },
   { id := "tharkun-bytes-ops-endswith-concat", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.endswith"]
+    pyFns := ["_PyBytes_Concat", "bytes_endswith_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, (b + t).endswith(t) == True"
     source := "Tharkun catalogue bytes-ops:endswith-concat"
     status := .proven, prop := ``BytesOpsEndswithConcat, thm := some ``bytesOpsEndswithConcat_proven },
   { id := "tharkun-bytes-ops-endswith-empty", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.endswith"]
+    pyFns := ["bytes_endswith_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.endswith(b'') == True"
     source := "Tharkun catalogue bytes-ops:endswith-empty"
     status := .proven, prop := ``BytesOpsEndswithEmpty, thm := some ``bytesOpsEndswithEmpty_proven },
   { id := "tharkun-bytes-ops-eq-symm", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["bytes_richcompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (b == t) == (t == b)"
     source := "Tharkun catalogue bytes-ops:eq-symm"
     status := .proven, prop := ``BytesOpsEqSymm, thm := some ``bytesOpsEqSymm_proven },
   { id := "tharkun-bytes-ops-find-bound", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.find", "len"]
+    pyFns := ["bytes_find_impl", "builtin_len", "bytes_length"]
     statement := "For all inputs satisfying the exact type and operation premises, b.find(t) <= len(b) - len(t)"
     source := "Tharkun catalogue bytes-ops:find-bound"
     status := .proven, prop := ``BytesOpsFindBound, thm := some ``bytesOpsFindBound_proven },
   { id := "tharkun-bytes-ops-find-missing", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.find", "len"]
+    pyFns := ["bytes_find_impl", "builtin_len", "bytes_length"]
     statement := "For all inputs satisfying the exact type and operation premises, b.find(t) == -1"
     source := "Tharkun catalogue bytes-ops:find-missing"
     status := .proven, prop := ``BytesOpsFindMissing, thm := some ``bytesOpsFindMissing_proven },
   { id := "tharkun-bytes-ops-ge-flip", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["bytes_richcompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (b >= t) == (t <= b)"
     source := "Tharkun catalogue bytes-ops:ge-flip"
     status := .proven, prop := ``BytesOpsGeFlip, thm := some ``bytesOpsGeFlip_proven },
   { id := "tharkun-bytes-ops-gt-flip", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["bytes_richcompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (b > t) == (t < b)"
     source := "Tharkun catalogue bytes-ops:gt-flip"
     status := .proven, prop := ``BytesOpsGtFlip, thm := some ``bytesOpsGtFlip_proven },
   { id := "tharkun-bytes-ops-hex-length", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.hex", "len"]
+    pyFns := ["bytes_hex_impl", "builtin_len", "bytes_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(b.hex()) == 2 * len(b)"
     source := "Tharkun catalogue bytes-ops:hex-length"
     status := .proven, prop := ``BytesOpsHexLength, thm := some ``bytesOpsHexLength_proven },
   { id := "tharkun-bytes-ops-hex-roundtrip", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.fromhex", "bytes.hex"]
+    pyFns := ["bytes_fromhex_impl", "bytes_hex_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, bytes.fromhex(b.hex()) == b"
     source := "Tharkun catalogue bytes-ops:hex-roundtrip"
     status := .proven, prop := ``BytesOpsHexRoundtrip, thm := some ``bytesOpsHexRoundtrip_proven },
   { id := "tharkun-bytes-ops-le-flip", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["bytes_richcompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (b <= t) == (t >= b)"
     source := "Tharkun catalogue bytes-ops:le-flip"
     status := .proven, prop := ``BytesOpsLeFlip, thm := some ``bytesOpsLeFlip_proven },
-  { id := "tharkun-bytes-ops-lower-idempotent", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.lower"]
+  { id := "tharkun-bytes-ops-lower-idempotent", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_lower"]
     statement := "For all inputs satisfying the exact type and operation premises, b.lower().lower() == b.lower()"
     source := "Tharkun catalogue bytes-ops:lower-idempotent"
     status := .proven, prop := ``BytesOpsLowerIdempotent, thm := some ``bytesOpsLowerIdempotent_proven },
   { id := "tharkun-bytes-ops-lower-length-preserved", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.lower", "len"]
+    pyFns := ["_Py_bytes_lower", "builtin_len", "bytes_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(b.lower()) == len(b)"
     source := "Tharkun catalogue bytes-ops:lower-length-preserved"
     status := .proven, prop := ``BytesOpsLowerLengthPreserved, thm := some ``bytesOpsLowerLengthPreserved_proven },
   { id := "tharkun-bytes-ops-lstrip-idempotent", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.lstrip"]
+    pyFns := ["bytes_lstrip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.lstrip().lstrip() == b.lstrip()"
     source := "Tharkun catalogue bytes-ops:lstrip-idempotent"
     status := .proven, prop := ``BytesOpsLstripIdempotent, thm := some ``bytesOpsLstripIdempotent_proven },
   { id := "tharkun-bytes-ops-lt-flip", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["bytes_richcompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (b < t) == (t > b)"
     source := "Tharkun catalogue bytes-ops:lt-flip"
     status := .proven, prop := ``BytesOpsLtFlip, thm := some ``bytesOpsLtFlip_proven },
   { id := "tharkun-bytes-ops-mult-one", pyFile := "Objects/bytesobject.c"
-    pyFns := ["operator.mul"]
+    pyFns := ["bytes_repeat"]
     statement := "For all inputs satisfying the exact type and operation premises, b * 1 == b"
     source := "Tharkun catalogue bytes-ops:mult-one"
     status := .proven, prop := ``BytesOpsMultOne, thm := some ``bytesOpsMultOne_proven },
   { id := "tharkun-bytes-ops-mult-zero", pyFile := "Objects/bytesobject.c"
-    pyFns := ["operator.mul"]
+    pyFns := ["bytes_repeat"]
     statement := "For all inputs satisfying the exact type and operation premises, b * 0 == b\"\""
     source := "Tharkun catalogue bytes-ops:mult-zero"
     status := .proven, prop := ``BytesOpsMultZero, thm := some ``bytesOpsMultZero_proven },
   { id := "tharkun-bytes-ops-ne-symm", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["bytes_richcompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (b != t) == (t != b)"
     source := "Tharkun catalogue bytes-ops:ne-symm"
     status := .proven, prop := ``BytesOpsNeSymm, thm := some ``bytesOpsNeSymm_proven },
   { id := "tharkun-bytes-ops-not-eq", pyFile := "Objects/bytesobject.c"
-    pyFns := []
+    pyFns := ["bytes_richcompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (not (b == t)) == (b != t)"
     source := "Tharkun catalogue bytes-ops:not-eq"
     status := .proven, prop := ``BytesOpsNotEq, thm := some ``bytesOpsNotEq_proven },
   { id := "tharkun-bytes-ops-removeprefix-empty", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.removeprefix"]
+    pyFns := ["bytes_removeprefix_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.removeprefix(b'') == b"
     source := "Tharkun catalogue bytes-ops:removeprefix-empty"
     status := .proven, prop := ``BytesOpsRemoveprefixEmpty, thm := some ``bytesOpsRemoveprefixEmpty_proven },
   { id := "tharkun-bytes-ops-removeprefix-self", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.removeprefix"]
+    pyFns := ["bytes_removeprefix_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.removeprefix(b) == b''"
     source := "Tharkun catalogue bytes-ops:removeprefix-self"
     status := .proven, prop := ``BytesOpsRemoveprefixSelf, thm := some ``bytesOpsRemoveprefixSelf_proven },
   { id := "tharkun-bytes-ops-removesuffix-empty", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.removesuffix"]
+    pyFns := ["bytes_removesuffix_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.removesuffix(b'') == b"
     source := "Tharkun catalogue bytes-ops:removesuffix-empty"
     status := .proven, prop := ``BytesOpsRemovesuffixEmpty, thm := some ``bytesOpsRemovesuffixEmpty_proven },
   { id := "tharkun-bytes-ops-removesuffix-self", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.removesuffix"]
+    pyFns := ["bytes_removesuffix_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.removesuffix(b) == b''"
     source := "Tharkun catalogue bytes-ops:removesuffix-self"
     status := .proven, prop := ``BytesOpsRemovesuffixSelf, thm := some ``bytesOpsRemovesuffixSelf_proven },
   { id := "tharkun-bytes-ops-repeat-length", pyFile := "Objects/bytesobject.c"
-    pyFns := ["len", "max"]
+    pyFns := ["bytes_repeat", "builtin_len", "builtin_max", "bytes_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(b * n) == len(b) * max(n, 0)"
     source := "Tharkun catalogue bytes-ops:repeat-length"
     status := .proven, prop := ``BytesOpsRepeatLength, thm := some ``bytesOpsRepeatLength_proven },
   { id := "tharkun-bytes-ops-replace-self", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.replace"]
+    pyFns := ["bytes_replace_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.replace(t, t) == b"
     source := "Tharkun catalogue bytes-ops:replace-self"
     status := .proven, prop := ``BytesOpsReplaceSelf, thm := some ``bytesOpsReplaceSelf_proven },
   { id := "tharkun-bytes-ops-rstrip-idempotent", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.rstrip"]
+    pyFns := ["bytes_rstrip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.rstrip().rstrip() == b.rstrip()"
     source := "Tharkun catalogue bytes-ops:rstrip-idempotent"
     status := .proven, prop := ``BytesOpsRstripIdempotent, thm := some ``bytesOpsRstripIdempotent_proven },
   { id := "tharkun-bytes-ops-startswith-concat", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.startswith"]
+    pyFns := ["_PyBytes_Concat", "bytes_startswith_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, (b + t).startswith(b) == True"
     source := "Tharkun catalogue bytes-ops:startswith-concat"
     status := .proven, prop := ``BytesOpsStartswithConcat, thm := some ``bytesOpsStartswithConcat_proven },
   { id := "tharkun-bytes-ops-startswith-empty", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.startswith"]
+    pyFns := ["bytes_startswith_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.startswith(b'') == True"
     source := "Tharkun catalogue bytes-ops:startswith-empty"
     status := .proven, prop := ``BytesOpsStartswithEmpty, thm := some ``bytesOpsStartswithEmpty_proven },
   { id := "tharkun-bytes-ops-strip-chars-idempotent", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.strip"]
+    pyFns := ["bytes_strip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.strip(c).strip(c) == b.strip(c)"
     source := "Tharkun catalogue bytes-ops:strip-chars-idempotent"
     status := .proven, prop := ``BytesOpsStripCharsIdempotent, thm := some ``bytesOpsStripCharsIdempotent_proven },
   { id := "tharkun-bytes-ops-strip-idempotent", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.strip"]
+    pyFns := ["bytes_strip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.strip().strip() == b.strip()"
     source := "Tharkun catalogue bytes-ops:strip-idempotent"
     status := .proven, prop := ``BytesOpsStripIdempotent, thm := some ``bytesOpsStripIdempotent_proven },
   { id := "tharkun-bytes-ops-strip-length-bound", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.strip", "len"]
+    pyFns := ["bytes_strip_impl", "builtin_len", "bytes_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(b.strip()) <= len(b)"
     source := "Tharkun catalogue bytes-ops:strip-length-bound"
     status := .proven, prop := ``BytesOpsStripLengthBound, thm := some ``bytesOpsStripLengthBound_proven },
   { id := "tharkun-bytes-ops-strip-split", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.lstrip", "bytes.rstrip", "bytes.strip"]
+    pyFns := ["bytes_lstrip_impl", "bytes_rstrip_impl", "bytes_strip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.strip() == b.lstrip().rstrip()"
     source := "Tharkun catalogue bytes-ops:strip-split"
     status := .proven, prop := ``BytesOpsStripSplit, thm := some ``bytesOpsStripSplit_proven },
-  { id := "tharkun-bytes-ops-swapcase-involution", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.swapcase"]
+  { id := "tharkun-bytes-ops-swapcase-involution", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_swapcase"]
     statement := "For all inputs satisfying the exact type and operation premises, b.swapcase().swapcase() == b"
     source := "Tharkun catalogue bytes-ops:swapcase-involution"
     status := .proven, prop := ``BytesOpsSwapcaseInvolution, thm := some ``bytesOpsSwapcaseInvolution_proven },
-  { id := "tharkun-bytes-ops-title-idempotent", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.title"]
+  { id := "tharkun-bytes-ops-title-idempotent", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_title"]
     statement := "For all inputs satisfying the exact type and operation premises, b.title().title() == b.title()"
     source := "Tharkun catalogue bytes-ops:title-idempotent"
     status := .proven, prop := ``BytesOpsTitleIdempotent, thm := some ``bytesOpsTitleIdempotent_proven },
-  { id := "tharkun-bytes-ops-upper-idempotent", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.upper"]
+  { id := "tharkun-bytes-ops-upper-idempotent", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_upper"]
     statement := "For all inputs satisfying the exact type and operation premises, b.upper().upper() == b.upper()"
     source := "Tharkun catalogue bytes-ops:upper-idempotent"
     status := .proven, prop := ``BytesOpsUpperIdempotent, thm := some ``bytesOpsUpperIdempotent_proven },
   { id := "tharkun-bytes-ops-upper-length-preserved", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.upper", "len"]
+    pyFns := ["_Py_bytes_upper", "builtin_len", "bytes_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(b.upper()) == len(b)"
     source := "Tharkun catalogue bytes-ops:upper-length-preserved"
     status := .proven, prop := ``BytesOpsUpperLengthPreserved, thm := some ``bytesOpsUpperLengthPreserved_proven },
   { id := "tharkun-collections-deque-append-length-lower", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.append", "len"]
+    pyFns := ["deque_append_impl", "builtin_len", "deque_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(dq) >= len(dq_pre)"
     source := "Tharkun catalogue collections:deque-append-length-lower"
     status := .proven, prop := ``CollectionsDequeAppendLengthLower, thm := some ``collectionsDequeAppendLengthLower_proven },
   { id := "tharkun-collections-deque-append-length-upper", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.append", "len"]
+    pyFns := ["deque_append_impl", "builtin_len", "deque_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(dq) <= len(dq_pre) + 1"
     source := "Tharkun catalogue collections:deque-append-length-upper"
     status := .proven, prop := ``CollectionsDequeAppendLengthUpper, thm := some ``collectionsDequeAppendLengthUpper_proven },
   { id := "tharkun-collections-deque-append-right-end", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.append", "getattr"]
+    pyFns := ["deque_append_impl", "deque_get_maxlen", "deque_item"]
     statement := "For all inputs satisfying the exact type and operation premises, dq.maxlen != 0 and dq[-1] is x"
     source := "Tharkun catalogue collections:deque-append-right-end"
     status := .proven, prop := ``CollectionsDequeAppendRightEnd, thm := some ``collectionsDequeAppendRightEnd_proven },
   { id := "tharkun-collections-deque-appendleft-left-end", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.appendleft"]
+    pyFns := ["deque_appendleft_impl", "deque_item"]
     statement := "For all inputs satisfying the exact type and operation premises, dq.maxlen != 0 and dq[0] is x"
     source := "Tharkun catalogue collections:deque-appendleft-left-end"
     status := .proven, prop := ``CollectionsDequeAppendleftLeftEnd, thm := some ``collectionsDequeAppendleftLeftEnd_proven },
   { id := "tharkun-collections-deque-appendleft-length-lower", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.appendleft", "len"]
+    pyFns := ["deque_appendleft_impl", "builtin_len", "deque_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(dq) >= len(dq_pre)"
     source := "Tharkun catalogue collections:deque-appendleft-length-lower"
     status := .proven, prop := ``CollectionsDequeAppendleftLengthLower, thm := some ``collectionsDequeAppendleftLengthLower_proven },
   { id := "tharkun-collections-deque-appendleft-length-upper", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.appendleft", "len"]
+    pyFns := ["deque_appendleft_impl", "builtin_len", "deque_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(dq) <= len(dq_pre) + 1"
     source := "Tharkun catalogue collections:deque-appendleft-length-upper"
     status := .proven, prop := ``CollectionsDequeAppendleftLengthUpper, thm := some ``collectionsDequeAppendleftLengthUpper_proven },
   { id := "tharkun-collections-deque-pop-length", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.pop", "len"]
+    pyFns := ["deque_pop_impl", "builtin_len", "deque_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(dq) == len(dq_pre) - 1"
     source := "Tharkun catalogue collections:deque-pop-length"
     status := .proven, prop := ``CollectionsDequePopLength, thm := some ``collectionsDequePopLength_proven },
   { id := "tharkun-collections-deque-pop-new-right", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.pop"]
+    pyFns := ["deque_pop_impl", "deque_item"]
     statement := "For all inputs satisfying the exact type and operation premises, dq[-1] is dq_pre[-2]"
     source := "Tharkun catalogue collections:deque-pop-new-right"
     status := .proven, prop := ``CollectionsDequePopNewRight, thm := some ``collectionsDequePopNewRight_proven },
   { id := "tharkun-collections-deque-popleft-length", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.popleft", "len"]
+    pyFns := ["deque_popleft_impl", "builtin_len", "deque_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(dq) == len(dq_pre) - 1"
     source := "Tharkun catalogue collections:deque-popleft-length"
     status := .proven, prop := ``CollectionsDequePopleftLength, thm := some ``collectionsDequePopleftLength_proven },
   { id := "tharkun-collections-deque-popleft-new-left", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque", "collections.deque.popleft"]
+    pyFns := ["deque_popleft_impl", "deque_item"]
     statement := "For all inputs satisfying the exact type and operation premises, dq[0] is dq_pre[1]"
     source := "Tharkun catalogue collections:deque-popleft-new-left"
     status := .proven, prop := ``CollectionsDequePopleftNewLeft, thm := some ``collectionsDequePopleftNewLeft_proven },
   { id := "tharkun-contract-builtins-builtins-len-nonneg-bytes", pyFile := "Python/bltinmodule.c"
-    pyFns := ["len"]
+    pyFns := ["bytes_length", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s) >= 0"
     source := "Tharkun catalogue contract-builtins-builtins:len-nonneg-bytes"
     status := .proven, prop := ``ContractBuiltinsBuiltinsLenNonnegBytes, thm := some ``contractBuiltinsBuiltinsLenNonnegBytes_proven },
   { id := "tharkun-contract-builtins-builtins-len-nonneg-plain-dict", pyFile := "Python/bltinmodule.c"
-    pyFns := ["len"]
+    pyFns := ["dict_length", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(d) >= 0"
     source := "Tharkun catalogue contract-builtins-builtins:len-nonneg-plain-dict"
     status := .proven, prop := ``ContractBuiltinsBuiltinsLenNonnegPlainDict, thm := some ``contractBuiltinsBuiltinsLenNonnegPlainDict_proven },
   { id := "tharkun-contract-builtins-builtins-len-nonneg-set", pyFile := "Python/bltinmodule.c"
-    pyFns := ["len"]
+    pyFns := ["set_len", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s) >= 0"
     source := "Tharkun catalogue contract-builtins-builtins:len-nonneg-set"
     status := .proven, prop := ``ContractBuiltinsBuiltinsLenNonnegSet, thm := some ``contractBuiltinsBuiltinsLenNonnegSet_proven },
   { id := "tharkun-contract-builtins-builtins-len-nonneg-str", pyFile := "Python/bltinmodule.c"
-    pyFns := ["len"]
+    pyFns := ["unicode_length", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s) >= 0"
     source := "Tharkun catalogue contract-builtins-builtins:len-nonneg-str"
     status := .proven, prop := ``ContractBuiltinsBuiltinsLenNonnegStr, thm := some ``contractBuiltinsBuiltinsLenNonnegStr_proven },
   { id := "tharkun-contract-builtins-builtins-min-at-most-max", pyFile := "Python/bltinmodule.c"
-    pyFns := ["len", "max", "min"]
+    pyFns := ["builtin_len", "builtin_max", "builtin_min"]
     statement := "For all inputs satisfying the exact type and operation premises, min(xs) <= max(xs)"
     source := "Tharkun catalogue contract-builtins-builtins:min-at-most-max"
     status := .proven, prop := ``ContractBuiltinsBuiltinsMinAtMostMax, thm := some ``contractBuiltinsBuiltinsMinAtMostMax_proven },
   { id := "tharkun-contract-builtins-builtins-round-int-identity", pyFile := "Python/bltinmodule.c"
-    pyFns := ["round"]
+    pyFns := ["builtin_round_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, round(n) == n"
     source := "Tharkun catalogue contract-builtins-builtins:round-int-identity"
     status := .proven, prop := ``ContractBuiltinsBuiltinsRoundIntIdentity, thm := some ``contractBuiltinsBuiltinsRoundIntIdentity_proven },
-  { id := "tharkun-contract-builtins-math-comb-self", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.comb"]
+  { id := "tharkun-contract-builtins-math-comb-self", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_comb_impl", "perm_comb_small", "perm_comb"]
     statement := "For all inputs satisfying the exact type and operation premises, math.comb(n, n) == 1"
     source := "Tharkun catalogue contract-builtins-math:comb-self"
     status := .proven, prop := ``ContractBuiltinsMathCombSelf, thm := some ``contractBuiltinsMathCombSelf_proven },
-  { id := "tharkun-contract-builtins-math-comb-zero-k", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.comb"]
+  { id := "tharkun-contract-builtins-math-comb-zero-k", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_comb_impl", "perm_comb_small", "perm_comb"]
     statement := "For all inputs satisfying the exact type and operation premises, math.comb(n, 0) == 1"
     source := "Tharkun catalogue contract-builtins-math:comb-zero-k"
     status := .proven, prop := ``ContractBuiltinsMathCombZeroK, thm := some ``contractBuiltinsMathCombZeroK_proven },
-  { id := "tharkun-contract-builtins-math-gcd-nonneg", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.gcd"]
+  { id := "tharkun-contract-builtins-math-gcd-nonneg", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_gcd_impl", "_PyLong_GCD"]
     statement := "For all inputs satisfying the exact type and operation premises, math.gcd(a, b) >= 0"
     source := "Tharkun catalogue contract-builtins-math:gcd-nonneg"
     status := .proven, prop := ``ContractBuiltinsMathGcdNonneg, thm := some ``contractBuiltinsMathGcdNonneg_proven },
-  { id := "tharkun-contract-builtins-math-gcd-symmetric", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.gcd"]
+  { id := "tharkun-contract-builtins-math-gcd-symmetric", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_gcd_impl", "_PyLong_GCD"]
     statement := "For all inputs satisfying the exact type and operation premises, math.gcd(a, b) == math.gcd(b, a)"
     source := "Tharkun catalogue contract-builtins-math:gcd-symmetric"
     status := .proven, prop := ``ContractBuiltinsMathGcdSymmetric, thm := some ``contractBuiltinsMathGcdSymmetric_proven },
   { id := "tharkun-contract-builtins-math-isfinite-int", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.isfinite"]
+    pyFns := ["math_isfinite_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, math.isfinite(n) == True"
     source := "Tharkun catalogue contract-builtins-math:isfinite-int"
     status := .proven, prop := ``ContractBuiltinsMathIsfiniteInt, thm := some ``contractBuiltinsMathIsfiniteInt_proven },
   { id := "tharkun-contract-builtins-math-isinf-int", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.isinf"]
+    pyFns := ["math_isinf_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, math.isinf(n) == False"
     source := "Tharkun catalogue contract-builtins-math:isinf-int"
     status := .proven, prop := ``ContractBuiltinsMathIsinfInt, thm := some ``contractBuiltinsMathIsinfInt_proven },
   { id := "tharkun-contract-builtins-math-isnan-int", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.isnan"]
+    pyFns := ["math_isnan_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, math.isnan(n) == False"
     source := "Tharkun catalogue contract-builtins-math:isnan-int"
     status := .proven, prop := ``ContractBuiltinsMathIsnanInt, thm := some ``contractBuiltinsMathIsnanInt_proven },
-  { id := "tharkun-contract-builtins-math-isqrt-nonneg", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.isqrt"]
+  { id := "tharkun-contract-builtins-math-isqrt-nonneg", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_isqrt", "_approximate_isqrt"]
     statement := "For all inputs satisfying the exact type and operation premises, math.isqrt(n) >= 0"
     source := "Tharkun catalogue contract-builtins-math:isqrt-nonneg"
     status := .proven, prop := ``ContractBuiltinsMathIsqrtNonneg, thm := some ``contractBuiltinsMathIsqrtNonneg_proven },
-  { id := "tharkun-contract-builtins-math-isqrt-square-lower", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.isqrt"]
+  { id := "tharkun-contract-builtins-math-isqrt-square-lower", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_isqrt", "_approximate_isqrt"]
     statement := "For all inputs satisfying the exact type and operation premises, math.isqrt(n) ** 2 <= n"
     source := "Tharkun catalogue contract-builtins-math:isqrt-square-lower"
     status := .proven, prop := ``ContractBuiltinsMathIsqrtSquareLower, thm := some ``contractBuiltinsMathIsqrtSquareLower_proven },
-  { id := "tharkun-contract-builtins-math-isqrt-square-upper", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.isqrt"]
+  { id := "tharkun-contract-builtins-math-isqrt-square-upper", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_isqrt", "_approximate_isqrt"]
     statement := "For all inputs satisfying the exact type and operation premises, n < (math.isqrt(n) + 1) ** 2"
     source := "Tharkun catalogue contract-builtins-math:isqrt-square-upper"
     status := .proven, prop := ``ContractBuiltinsMathIsqrtSquareUpper, thm := some ``contractBuiltinsMathIsqrtSquareUpper_proven },
-  { id := "tharkun-contract-builtins-math-lcm-nonneg", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.lcm"]
+  { id := "tharkun-contract-builtins-math-lcm-nonneg", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_lcm_impl", "long_lcm"]
     statement := "For all inputs satisfying the exact type and operation premises, math.lcm(a, b) >= 0"
     source := "Tharkun catalogue contract-builtins-math:lcm-nonneg"
     status := .proven, prop := ``ContractBuiltinsMathLcmNonneg, thm := some ``contractBuiltinsMathLcmNonneg_proven },
-  { id := "tharkun-contract-builtins-math-lcm-zero", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.lcm"]
+  { id := "tharkun-contract-builtins-math-lcm-zero", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_lcm_impl", "long_lcm"]
     statement := "For all inputs satisfying the exact type and operation premises, math.lcm(a, 0) == 0"
     source := "Tharkun catalogue contract-builtins-math:lcm-zero"
     status := .proven, prop := ``ContractBuiltinsMathLcmZero, thm := some ``contractBuiltinsMathLcmZero_proven },
-  { id := "tharkun-contract-builtins-math-perm-one-k", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.perm"]
+  { id := "tharkun-contract-builtins-math-perm-one-k", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_perm_impl", "perm_comb_small", "perm_comb"]
     statement := "For all inputs satisfying the exact type and operation premises, math.perm(n, 1) == n"
     source := "Tharkun catalogue contract-builtins-math:perm-one-k"
     status := .proven, prop := ``ContractBuiltinsMathPermOneK, thm := some ``contractBuiltinsMathPermOneK_proven },
-  { id := "tharkun-contract-builtins-math-perm-zero-k", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.perm"]
+  { id := "tharkun-contract-builtins-math-perm-zero-k", pyFile := "Modules/mathintegermodule.c"
+    pyFns := ["math_integer_perm_impl", "perm_comb_small", "perm_comb"]
     statement := "For all inputs satisfying the exact type and operation premises, math.perm(n, 0) == 1"
     source := "Tharkun catalogue contract-builtins-math:perm-zero-k"
     status := .proven, prop := ``ContractBuiltinsMathPermZeroK, thm := some ``contractBuiltinsMathPermZeroK_proven },
   { id := "tharkun-contract-builtins-math-trunc-int", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.trunc"]
+    pyFns := ["math_trunc"]
     statement := "For all inputs satisfying the exact type and operation premises, math.trunc(n) == n"
     source := "Tharkun catalogue contract-builtins-math:trunc-int"
     status := .proven, prop := ``ContractBuiltinsMathTruncInt, thm := some ``contractBuiltinsMathTruncInt_proven },
   { id := "tharkun-contract-builtins-missing-bin-length-at-least-three", pyFile := "Python/bltinmodule.c"
-    pyFns := ["bin", "len"]
+    pyFns := ["builtin_bin", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(bin(n)) >= 3"
     source := "Tharkun catalogue contract-builtins-missing:bin-length-at-least-three"
     status := .proven, prop := ``ContractBuiltinsMissingBinLengthAtLeastThree, thm := some ``contractBuiltinsMissingBinLengthAtLeastThree_proven },
-  { id := "tharkun-contract-builtins-missing-bool-is-nonzero", pyFile := "Python/bltinmodule.c"
-    pyFns := ["bool"]
+  { id := "tharkun-contract-builtins-missing-bool-is-nonzero", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bool"]
     statement := "For all inputs satisfying the exact type and operation premises, bool(n) == (n != 0)"
     source := "Tharkun catalogue contract-builtins-missing:bool-is-nonzero"
     status := .proven, prop := ``ContractBuiltinsMissingBoolIsNonzero, thm := some ``contractBuiltinsMissingBoolIsNonzero_proven },
   { id := "tharkun-contract-builtins-missing-chr-length-one", pyFile := "Python/bltinmodule.c"
-    pyFns := ["chr", "len"]
+    pyFns := ["builtin_chr", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(chr(n)) == 1"
     source := "Tharkun catalogue contract-builtins-missing:chr-length-one"
     status := .proven, prop := ``ContractBuiltinsMissingChrLengthOne, thm := some ``contractBuiltinsMissingChrLengthOne_proven },
   { id := "tharkun-contract-builtins-missing-ord-of-chr-is-the-codepoint", pyFile := "Python/bltinmodule.c"
-    pyFns := ["chr", "ord"]
+    pyFns := ["builtin_chr", "builtin_ord"]
     statement := "For all inputs satisfying the exact type and operation premises, ord(chr(n)) == n"
     source := "Tharkun catalogue contract-builtins-missing:ord-of-chr-is-the-codepoint"
     status := .proven, prop := ``ContractBuiltinsMissingOrdOfChrIsTheCodepoint, thm := some ``contractBuiltinsMissingOrdOfChrIsTheCodepoint_proven },
   { id := "tharkun-contract-builtins-numbers-bit-count-abs", pyFile := "Objects/longobject.c"
-    pyFns := ["int.bit_count"]
+    pyFns := ["int_bit_count_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, int.bit_count(n) == int.bit_count(-n)"
     source := "Tharkun catalogue contract-builtins-numbers:bit-count-abs"
     status := .proven, prop := ``ContractBuiltinsNumbersBitCountAbs, thm := some ``contractBuiltinsNumbersBitCountAbs_proven },
   { id := "tharkun-contract-builtins-numbers-bit-count-at-most-bit-length", pyFile := "Objects/longobject.c"
-    pyFns := ["int.bit_count", "int.bit_length"]
+    pyFns := ["int_bit_count_impl", "int_bit_length_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, int.bit_count(n) <= int.bit_length(n)"
     source := "Tharkun catalogue contract-builtins-numbers:bit-count-at-most-bit-length"
     status := .proven, prop := ``ContractBuiltinsNumbersBitCountAtMostBitLength, thm := some ``contractBuiltinsNumbersBitCountAtMostBitLength_proven },
   { id := "tharkun-contract-builtins-numbers-bit-count-nonneg", pyFile := "Objects/longobject.c"
-    pyFns := ["int.bit_count"]
+    pyFns := ["int_bit_count_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, int.bit_count(n) >= 0"
     source := "Tharkun catalogue contract-builtins-numbers:bit-count-nonneg"
     status := .proven, prop := ``ContractBuiltinsNumbersBitCountNonneg, thm := some ``contractBuiltinsNumbersBitCountNonneg_proven },
   { id := "tharkun-contract-builtins-numbers-bit-count-zero-iff-zero", pyFile := "Objects/longobject.c"
-    pyFns := ["int.bit_count"]
+    pyFns := ["int_bit_count_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, (int.bit_count(n) == 0) == (n == 0)"
     source := "Tharkun catalogue contract-builtins-numbers:bit-count-zero-iff-zero"
     status := .proven, prop := ``ContractBuiltinsNumbersBitCountZeroIffZero, thm := some ``contractBuiltinsNumbersBitCountZeroIffZero_proven },
   { id := "tharkun-contract-builtins-numbers-bit-length-abs", pyFile := "Objects/longobject.c"
-    pyFns := ["abs", "int.bit_length"]
+    pyFns := ["builtin_abs", "int_bit_length_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, int.bit_length(n) == int.bit_length(abs(n))"
     source := "Tharkun catalogue contract-builtins-numbers:bit-length-abs"
     status := .proven, prop := ``ContractBuiltinsNumbersBitLengthAbs, thm := some ``contractBuiltinsNumbersBitLengthAbs_proven },
   { id := "tharkun-contract-builtins-numbers-bit-length-nonneg", pyFile := "Objects/longobject.c"
-    pyFns := ["int.bit_length"]
+    pyFns := ["int_bit_length_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, int.bit_length(n) >= 0"
     source := "Tharkun catalogue contract-builtins-numbers:bit-length-nonneg"
     status := .proven, prop := ``ContractBuiltinsNumbersBitLengthNonneg, thm := some ``contractBuiltinsNumbersBitLengthNonneg_proven },
   { id := "tharkun-contract-builtins-numbers-bit-length-upper", pyFile := "Objects/longobject.c"
-    pyFns := ["abs", "int.bit_length"]
+    pyFns := ["builtin_abs", "int_bit_length_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, abs(n) < 2 ** int.bit_length(n)"
     source := "Tharkun catalogue contract-builtins-numbers:bit-length-upper"
     status := .proven, prop := ``ContractBuiltinsNumbersBitLengthUpper, thm := some ``contractBuiltinsNumbersBitLengthUpper_proven },
   { id := "tharkun-contract-builtins-numbers-bit-length-zero-iff-zero", pyFile := "Objects/longobject.c"
-    pyFns := ["int.bit_length"]
+    pyFns := ["int_bit_length_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, (int.bit_length(n) == 0) == (n == 0)"
     source := "Tharkun catalogue contract-builtins-numbers:bit-length-zero-iff-zero"
     status := .proven, prop := ``ContractBuiltinsNumbersBitLengthZeroIffZero, thm := some ``contractBuiltinsNumbersBitLengthZeroIffZero_proven },
   { id := "tharkun-contract-builtins-numbers-int-conjugate-identity", pyFile := "Objects/longobject.c"
-    pyFns := ["int.conjugate"]
+    pyFns := ["long_long_meth"]
     statement := "For all inputs satisfying the exact type and operation premises, int.conjugate(n) == n"
     source := "Tharkun catalogue contract-builtins-numbers:int-conjugate-identity"
     status := .proven, prop := ``ContractBuiltinsNumbersIntConjugateIdentity, thm := some ``contractBuiltinsNumbersIntConjugateIdentity_proven },
   { id := "tharkun-contract-builtins-numbers-int-floordiv-is-the-operator", pyFile := "Objects/longobject.c"
-    pyFns := ["int.__floordiv__"]
+    pyFns := ["long_div"]
     statement := "For all inputs satisfying the exact type and operation premises, int.__floordiv__(a, b) == a // b"
     source := "Tharkun catalogue contract-builtins-numbers:int-floordiv-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsNumbersIntFloordivIsTheOperator, thm := some ``contractBuiltinsNumbersIntFloordivIsTheOperator_proven },
   { id := "tharkun-contract-builtins-numbers-int-is-integer-true", pyFile := "Objects/longobject.c"
-    pyFns := ["int.is_integer"]
+    pyFns := ["int_is_integer_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, int.is_integer(n) == True"
     source := "Tharkun catalogue contract-builtins-numbers:int-is-integer-true"
     status := .proven, prop := ``ContractBuiltinsNumbersIntIsIntegerTrue, thm := some ``contractBuiltinsNumbersIntIsIntegerTrue_proven },
   { id := "tharkun-contract-builtins-numbers-int-mod-is-the-operator", pyFile := "Objects/longobject.c"
-    pyFns := ["int.__mod__"]
+    pyFns := ["long_mod"]
     statement := "For all inputs satisfying the exact type and operation premises, int.__mod__(a, b) == a % b"
     source := "Tharkun catalogue contract-builtins-numbers:int-mod-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsNumbersIntModIsTheOperator, thm := some ``contractBuiltinsNumbersIntModIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-abs-is-the-builtin", pyFile := "Modules/_operator.c"
-    pyFns := ["abs", "operator.abs"]
+    pyFns := ["builtin_abs", "_operator_abs"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.abs(n) == abs(n)"
     source := "Tharkun catalogue contract-builtins-operator:abs-is-the-builtin"
     status := .proven, prop := ``ContractBuiltinsOperatorAbsIsTheBuiltin, thm := some ``contractBuiltinsOperatorAbsIsTheBuiltin_proven },
   { id := "tharkun-contract-builtins-operator-add-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.add"]
+    pyFns := ["_operator_add_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.add(a, b) == a + b"
     source := "Tharkun catalogue contract-builtins-operator:add-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorAddIsTheOperator, thm := some ``contractBuiltinsOperatorAddIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-and_-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.and_"]
+    pyFns := ["_operator_and__impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.and_(a, b) == a & b"
     source := "Tharkun catalogue contract-builtins-operator:and_-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorAndIsTheOperator, thm := some ``contractBuiltinsOperatorAndIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-concat-is-add", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.concat"]
+    pyFns := ["_operator_concat_impl", "PyUnicode_Concat"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.concat(s, t) == s + t"
     source := "Tharkun catalogue contract-builtins-operator:concat-is-add"
     status := .proven, prop := ``ContractBuiltinsOperatorConcatIsAdd, thm := some ``contractBuiltinsOperatorConcatIsAdd_proven },
   { id := "tharkun-contract-builtins-operator-floordiv-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.floordiv"]
+    pyFns := ["_operator_floordiv_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.floordiv(a, b) == a // b"
     source := "Tharkun catalogue contract-builtins-operator:floordiv-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorFloordivIsTheOperator, thm := some ``contractBuiltinsOperatorFloordivIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-index-is-identity", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.index"]
+    pyFns := ["_operator_index"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.index(n) == n"
     source := "Tharkun catalogue contract-builtins-operator:index-is-identity"
     status := .proven, prop := ``ContractBuiltinsOperatorIndexIsIdentity, thm := some ``contractBuiltinsOperatorIndexIsIdentity_proven },
   { id := "tharkun-contract-builtins-operator-invert-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.invert"]
+    pyFns := ["_operator_invert"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.invert(n) == ~n"
     source := "Tharkun catalogue contract-builtins-operator:invert-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorInvertIsTheOperator, thm := some ``contractBuiltinsOperatorInvertIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-length-hint-is-len", pyFile := "Modules/_operator.c"
-    pyFns := ["len", "operator.length_hint"]
+    pyFns := ["builtin_len", "_operator_length_hint_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.length_hint(xs) == len(xs)"
     source := "Tharkun catalogue contract-builtins-operator:length-hint-is-len"
     status := .proven, prop := ``ContractBuiltinsOperatorLengthHintIsLen, thm := some ``contractBuiltinsOperatorLengthHintIsLen_proven },
   { id := "tharkun-contract-builtins-operator-mod-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.mod"]
+    pyFns := ["_operator_mod_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.mod(a, b) == a % b"
     source := "Tharkun catalogue contract-builtins-operator:mod-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorModIsTheOperator, thm := some ``contractBuiltinsOperatorModIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-mul-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.mul"]
+    pyFns := ["_operator_mul_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.mul(a, b) == a * b"
     source := "Tharkun catalogue contract-builtins-operator:mul-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorMulIsTheOperator, thm := some ``contractBuiltinsOperatorMulIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-neg-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.neg"]
+    pyFns := ["_operator_neg"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.neg(n) == -n"
     source := "Tharkun catalogue contract-builtins-operator:neg-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorNegIsTheOperator, thm := some ``contractBuiltinsOperatorNegIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-not-is-zero", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.not_"]
+    pyFns := ["_operator_not__impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.not_(n) == (n == 0)"
     source := "Tharkun catalogue contract-builtins-operator:not-is-zero"
     status := .proven, prop := ``ContractBuiltinsOperatorNotIsZero, thm := some ``contractBuiltinsOperatorNotIsZero_proven },
   { id := "tharkun-contract-builtins-operator-or_-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.or_"]
+    pyFns := ["_operator_or__impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.or_(a, b) == a | b"
     source := "Tharkun catalogue contract-builtins-operator:or_-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorOrIsTheOperator, thm := some ``contractBuiltinsOperatorOrIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-sub-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.sub"]
+    pyFns := ["_operator_sub_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.sub(a, b) == a - b"
     source := "Tharkun catalogue contract-builtins-operator:sub-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorSubIsTheOperator, thm := some ``contractBuiltinsOperatorSubIsTheOperator_proven },
   { id := "tharkun-contract-builtins-operator-truth-is-nonzero", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.truth"]
+    pyFns := ["_operator_truth_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.truth(n) == (n != 0)"
     source := "Tharkun catalogue contract-builtins-operator:truth-is-nonzero"
     status := .proven, prop := ``ContractBuiltinsOperatorTruthIsNonzero, thm := some ``contractBuiltinsOperatorTruthIsNonzero_proven },
   { id := "tharkun-contract-builtins-operator-xor-is-the-operator", pyFile := "Modules/_operator.c"
-    pyFns := ["operator.xor"]
+    pyFns := ["_operator_xor_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, operator.xor(a, b) == a ^ b"
     source := "Tharkun catalogue contract-builtins-operator:xor-is-the-operator"
     status := .proven, prop := ``ContractBuiltinsOperatorXorIsTheOperator, thm := some ``contractBuiltinsOperatorXorIsTheOperator_proven },
   { id := "tharkun-contract-builtins-range-count-at-most-length", pyFile := "Objects/rangeobject.c"
-    pyFns := ["len", "range", "range.count"]
+    pyFns := ["builtin_len", "range_new", "range_count", "range_length"]
     statement := "For all inputs satisfying the exact type and operation premises, range(a, b, c).count(n) <= len(range(a, b, c))"
     source := "Tharkun catalogue contract-builtins-range:count-at-most-length"
     status := .proven, prop := ``ContractBuiltinsRangeCountAtMostLength, thm := some ``contractBuiltinsRangeCountAtMostLength_proven },
   { id := "tharkun-contract-builtins-range-count-at-most-one", pyFile := "Objects/rangeobject.c"
-    pyFns := ["range", "range.count"]
+    pyFns := ["range_new", "range_count"]
     statement := "For all inputs satisfying the exact type and operation premises, range(a, b, c).count(n) <= 1"
     source := "Tharkun catalogue contract-builtins-range:count-at-most-one"
     status := .proven, prop := ``ContractBuiltinsRangeCountAtMostOne, thm := some ``contractBuiltinsRangeCountAtMostOne_proven },
   { id := "tharkun-contract-builtins-range-count-nonneg", pyFile := "Objects/rangeobject.c"
-    pyFns := ["range", "range.count"]
+    pyFns := ["range_new", "range_count"]
     statement := "For all inputs satisfying the exact type and operation premises, range(a, b, c).count(n) >= 0"
     source := "Tharkun catalogue contract-builtins-range:count-nonneg"
     status := .proven, prop := ``ContractBuiltinsRangeCountNonneg, thm := some ``contractBuiltinsRangeCountNonneg_proven },
   { id := "tharkun-contract-builtins-range-index-below-length", pyFile := "Objects/rangeobject.c"
-    pyFns := ["len", "range", "range.index"]
+    pyFns := ["builtin_len", "range_new", "range_index", "range_length"]
     statement := "For all inputs satisfying the exact type and operation premises, range(a, b, c).index(n) < len(range(a, b, c))"
     source := "Tharkun catalogue contract-builtins-range:index-below-length"
     status := .proven, prop := ``ContractBuiltinsRangeIndexBelowLength, thm := some ``contractBuiltinsRangeIndexBelowLength_proven },
   { id := "tharkun-contract-builtins-range-index-nonneg", pyFile := "Objects/rangeobject.c"
-    pyFns := ["range", "range.index"]
+    pyFns := ["range_new", "range_index"]
     statement := "For all inputs satisfying the exact type and operation premises, range(a, b, c).index(n) >= 0"
     source := "Tharkun catalogue contract-builtins-range:index-nonneg"
     status := .proven, prop := ``ContractBuiltinsRangeIndexNonneg, thm := some ``contractBuiltinsRangeIndexNonneg_proven },
   { id := "tharkun-contract-builtins-roundtrip-bin-round-trip", pyFile := "Objects/longobject.c"
-    pyFns := ["bin", "int"]
+    pyFns := ["builtin_bin", "PyLong_FromString", "_PyLong_Format"]
     statement := "For all inputs satisfying the exact type and operation premises, int(bin(n), 2) == n"
     source := "Tharkun catalogue contract-builtins-roundtrip:bin-round-trip"
     status := .proven, prop := ``ContractBuiltinsRoundtripBinRoundTrip, thm := some ``contractBuiltinsRoundtripBinRoundTrip_proven },
   { id := "tharkun-contract-builtins-roundtrip-hex-round-trip", pyFile := "Objects/longobject.c"
-    pyFns := ["hex", "int"]
+    pyFns := ["builtin_hex", "PyLong_FromString", "_PyLong_Format"]
     statement := "For all inputs satisfying the exact type and operation premises, int(hex(n), 16) == n"
     source := "Tharkun catalogue contract-builtins-roundtrip:hex-round-trip"
     status := .proven, prop := ``ContractBuiltinsRoundtripHexRoundTrip, thm := some ``contractBuiltinsRoundtripHexRoundTrip_proven },
   { id := "tharkun-contract-builtins-roundtrip-oct-round-trip", pyFile := "Objects/longobject.c"
-    pyFns := ["int", "oct"]
+    pyFns := ["PyLong_FromString", "builtin_oct", "_PyLong_Format"]
     statement := "For all inputs satisfying the exact type and operation premises, int(oct(n), 8) == n"
     source := "Tharkun catalogue contract-builtins-roundtrip:oct-round-trip"
     status := .proven, prop := ``ContractBuiltinsRoundtripOctRoundTrip, thm := some ``contractBuiltinsRoundtripOctRoundTrip_proven },
   { id := "tharkun-contract-containers-collections-deque-rotate-length", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["collections.deque.rotate", "len"]
+    pyFns := ["deque_rotate_impl", "builtin_len", "deque_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(dq) == len(dq_pre)"
     source := "Tharkun catalogue contract-containers-collections:deque-rotate-length"
     status := .proven, prop := ``ContractContainersCollectionsDequeRotateLength, thm := some ``contractContainersCollectionsDequeRotateLength_proven },
   { id := "tharkun-contract-containers-list-copy-element-is-shared", pyFile := "Objects/listobject.c"
-    pyFns := ["len", "list.__getitem__", "list.copy"]
+    pyFns := ["builtin_len", "list_subscript", "list_copy_impl", "list_length"]
     statement := "For all inputs satisfying the exact type and operation premises, xs.copy()[i] is xs[i]"
     source := "Tharkun catalogue contract-containers-list:copy-element-is-shared"
     status := .proven, prop := ``ContractContainersListCopyElementIsShared, thm := some ``contractContainersListCopyElementIsShared_proven },
   { id := "tharkun-contract-containers-list-count-nonneg", pyFile := "Objects/listobject.c"
-    pyFns := ["list.count"]
+    pyFns := ["list_count_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, xs.count(x) >= 0"
     source := "Tharkun catalogue contract-containers-list:count-nonneg"
     status := .proven, prop := ``ContractContainersListCountNonneg, thm := some ``contractContainersListCountNonneg_proven },
   { id := "tharkun-contract-containers-list-index-nonneg", pyFile := "Objects/listobject.c"
-    pyFns := ["list.__contains__", "list.index"]
+    pyFns := ["list_contains", "list_index_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, xs.index(x) >= 0"
     source := "Tharkun catalogue contract-containers-list:index-nonneg"
     status := .proven, prop := ``ContractContainersListIndexNonneg, thm := some ``contractContainersListIndexNonneg_proven },
   { id := "tharkun-contract-containers-tuple-count-nonneg", pyFile := "Objects/tupleobject.c"
-    pyFns := ["tuple.count"]
+    pyFns := ["tuple_count_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, t.count(x) >= 0"
     source := "Tharkun catalogue contract-containers-tuple:count-nonneg"
     status := .proven, prop := ``ContractContainersTupleCountNonneg, thm := some ``contractContainersTupleCountNonneg_proven },
   { id := "tharkun-contract-containers-tuple-index-below-length", pyFile := "Objects/tupleobject.c"
-    pyFns := ["len", "tuple.index"]
+    pyFns := ["builtin_len", "tuple_index_impl", "tuple_length"]
     statement := "For all inputs satisfying the exact type and operation premises, t.index(x) < len(t)"
     source := "Tharkun catalogue contract-containers-tuple:index-below-length"
     status := .proven, prop := ``ContractContainersTupleIndexBelowLength, thm := some ``contractContainersTupleIndexBelowLength_proven },
   { id := "tharkun-contract-containers-tuple-index-nonneg", pyFile := "Objects/tupleobject.c"
-    pyFns := ["tuple.index"]
+    pyFns := ["tuple_index_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, t.index(x) >= 0"
     source := "Tharkun catalogue contract-containers-tuple:index-nonneg"
     status := .proven, prop := ``ContractContainersTupleIndexNonneg, thm := some ``contractContainersTupleIndexNonneg_proven },
   { id := "tharkun-contract-itertools-more-repeat-length-str", pyFile := "Modules/itertoolsmodule.c"
-    pyFns := ["itertools.repeat", "len", "list", "max"]
+    pyFns := ["repeat_new", "builtin_len", "list_extend_fast", "builtin_max", "repeat_len", "repeat_next"]
     statement := "For all inputs satisfying the exact type and operation premises, len(list(itertools.repeat(x, n))) == max(0, n)"
     source := "Tharkun catalogue contract-itertools-more:repeat-length-str"
     status := .proven, prop := ``ContractItertoolsMoreRepeatLengthStr, thm := some ``contractItertoolsMoreRepeatLengthStr_proven },
   { id := "tharkun-contract-strings-bytes-bytes-getitem-int-lower", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.__getitem__", "len"]
+    pyFns := ["bytes_subscript", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, b[k] >= 0"
     source := "Tharkun catalogue contract-strings-bytes:bytes-getitem-int-lower"
     status := .proven, prop := ``ContractStringsBytesBytesGetitemIntLower, thm := some ``contractStringsBytesBytesGetitemIntLower_proven },
   { id := "tharkun-contract-strings-bytes-bytes-getitem-int-upper", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.__getitem__", "len"]
+    pyFns := ["bytes_subscript", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, b[k] <= 255"
     source := "Tharkun catalogue contract-strings-bytes:bytes-getitem-int-upper"
     status := .proven, prop := ``ContractStringsBytesBytesGetitemIntUpper, thm := some ``contractStringsBytesBytesGetitemIntUpper_proven },
   { id := "tharkun-contract-strings-bytes-bytes-index-lower", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.index"]
+    pyFns := ["bytes_index_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, b.index(sub) >= 0"
     source := "Tharkun catalogue contract-strings-bytes:bytes-index-lower"
     status := .proven, prop := ``ContractStringsBytesBytesIndexLower, thm := some ``contractStringsBytesBytesIndexLower_proven },
   { id := "tharkun-contract-strings-bytes-bytes-index-upper", pyFile := "Objects/bytesobject.c"
-    pyFns := ["bytes.index", "len"]
+    pyFns := ["bytes_index_impl", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, b.index(sub) <= len(b) - len(sub)"
     source := "Tharkun catalogue contract-strings-bytes:bytes-index-upper"
     status := .proven, prop := ``ContractStringsBytesBytesIndexUpper, thm := some ``contractStringsBytesBytesIndexUpper_proven },
   { id := "tharkun-contract-strings-str-join-length-lower", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.join"]
+    pyFns := ["builtin_len", "unicode_join"]
     statement := "For all inputs satisfying the exact type and operation premises, len(sep.join(xs)) >= len(sep) * (len(xs) - 1)"
     source := "Tharkun catalogue contract-strings-str:join-length-lower"
     status := .proven, prop := ``ContractStringsStrJoinLengthLower, thm := some ``contractStringsStrJoinLengthLower_proven },
   { id := "tharkun-contract-strings-str-str-index-lower", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.index"]
+    pyFns := ["unicode_index_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.index(sub) >= 0"
     source := "Tharkun catalogue contract-strings-str:str-index-lower"
     status := .proven, prop := ``ContractStringsStrStrIndexLower, thm := some ``contractStringsStrStrIndexLower_proven },
   { id := "tharkun-contract-strings-str-str-index-upper", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.index"]
+    pyFns := ["builtin_len", "unicode_index_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.index(sub) <= len(s) - len(sub)"
     source := "Tharkun catalogue contract-strings-str:str-index-upper"
     status := .proven, prop := ``ContractStringsStrStrIndexUpper, thm := some ``contractStringsStrStrIndexUpper_proven },
   { id := "tharkun-dict-effects-or-length-bound", pyFile := "Objects/dictobject.c"
-    pyFns := ["len"]
+    pyFns := ["_PyDict_Or", "dict_update_arg", "dict_dict_merge", "builtin_len", "dict_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(d | e) <= len(d) + len(e)"
     source := "Tharkun catalogue dict-effects:or-length-bound"
     status := .proven, prop := ``DictEffectsOrLengthBound, thm := some ``dictEffectsOrLengthBound_proven },
   { id := "tharkun-dict-dict-copy-length", pyFile := "Objects/dictobject.c"
-    pyFns := ["dict.copy", "len"]
+    pyFns := ["dict_copy_impl", "builtin_len", "dict_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(d.copy()) == len(d)"
     source := "Tharkun catalogue dict:dict-copy-length"
     status := .proven, prop := ``DictDictCopyLength, thm := some ``dictDictCopyLength_proven },
   { id := "tharkun-list-effects-double-reverse", pyFile := "Objects/listobject.c"
-    pyFns := ["list", "reversed"]
+    pyFns := ["list___reversed___impl", "listreviter_next", "list_extend_fast", "reversed_new_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, list(reversed(list(reversed(xs)))) == xs"
     source := "Tharkun catalogue list-effects:double-reverse"
     status := .proven, prop := ``ListEffectsDoubleReverse, thm := some ``listEffectsDoubleReverse_proven },
   { id := "tharkun-list-effects-sorted-idempotent-int", pyFile := "Python/bltinmodule.c"
-    pyFns := ["sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, sorted(sorted(xs)) == sorted(xs)"
     source := "Tharkun catalogue list-effects:sorted-idempotent-int"
     status := .proven, prop := ``ListEffectsSortedIdempotentInt, thm := some ``listEffectsSortedIdempotentInt_proven },
   { id := "tharkun-list-effects-sorted-idempotent-str", pyFile := "Python/bltinmodule.c"
-    pyFns := ["sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, sorted(sorted(xs)) == sorted(xs)"
     source := "Tharkun catalogue list-effects:sorted-idempotent-str"
     status := .proven, prop := ``ListEffectsSortedIdempotentStr, thm := some ``listEffectsSortedIdempotentStr_proven },
   { id := "tharkun-list-effects-sorted-of-reversed-int", pyFile := "Python/bltinmodule.c"
-    pyFns := ["reversed", "sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl", "reversed_new_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, sorted(xs) == sorted(reversed(xs))"
     source := "Tharkun catalogue list-effects:sorted-of-reversed-int"
     status := .proven, prop := ``ListEffectsSortedOfReversedInt, thm := some ``listEffectsSortedOfReversedInt_proven },
   { id := "tharkun-list-effects-sorted-of-reversed-str", pyFile := "Python/bltinmodule.c"
-    pyFns := ["reversed", "sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl", "reversed_new_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, sorted(xs) == sorted(reversed(xs))"
     source := "Tharkun catalogue list-effects:sorted-of-reversed-str"
     status := .proven, prop := ``ListEffectsSortedOfReversedStr, thm := some ``listEffectsSortedOfReversedStr_proven },
   { id := "tharkun-list-list-repeat-length-negative", pyFile := "Objects/listobject.c"
-    pyFns := ["len", "list.__mul__"]
+    pyFns := ["builtin_len", "list_repeat", "list_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(xs * n) == 0"
     source := "Tharkun catalogue list:list-repeat-length-negative"
     status := .proven, prop := ``ListListRepeatLengthNegative, thm := some ``listListRepeatLengthNegative_proven },
   { id := "tharkun-list-list-repeat-length-nonneg", pyFile := "Objects/listobject.c"
-    pyFns := ["len", "list.__mul__"]
+    pyFns := ["builtin_len", "list_repeat", "list_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(xs * n) == len(xs) * n"
     source := "Tharkun catalogue list:list-repeat-length-nonneg"
     status := .proven, prop := ``ListListRepeatLengthNonneg, thm := some ``listListRepeatLengthNonneg_proven },
   { id := "tharkun-seq-terms-count-bound-int", pyFile := "Objects/listobject.c"
-    pyFns := ["len", "list.count"]
+    pyFns := ["builtin_len", "list_count_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, xs.count(x) <= len(xs)"
     source := "Tharkun catalogue seq-terms:count-bound-int"
     status := .proven, prop := ``SeqTermsCountBoundInt, thm := some ``seqTermsCountBoundInt_proven },
   { id := "tharkun-seq-terms-count-bound-str", pyFile := "Objects/listobject.c"
-    pyFns := ["len", "list.count"]
+    pyFns := ["builtin_len", "list_count_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, xs.count(x) <= len(xs)"
     source := "Tharkun catalogue seq-terms:count-bound-str"
     status := .proven, prop := ``SeqTermsCountBoundStr, thm := some ``seqTermsCountBoundStr_proven },
   { id := "tharkun-seq-terms-dict-copy-eq", pyFile := "Objects/dictobject.c"
-    pyFns := ["dict.copy"]
+    pyFns := ["dict_copy_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, d.copy() == d"
     source := "Tharkun catalogue seq-terms:dict-copy-eq"
     status := .proven, prop := ``SeqTermsDictCopyEq, thm := some ``seqTermsDictCopyEq_proven },
   { id := "tharkun-seq-terms-dict-copy-get", pyFile := "Objects/dictobject.c"
-    pyFns := ["dict.copy", "dict.get"]
+    pyFns := ["dict_copy_impl", "dict_get_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, d.copy().get(k) == d.get(k)"
     source := "Tharkun catalogue seq-terms:dict-copy-get"
     status := .proven, prop := ``SeqTermsDictCopyGet, thm := some ``seqTermsDictCopyGet_proven },
   { id := "tharkun-seq-terms-dict-len-nonneg", pyFile := "Objects/dictobject.c"
-    pyFns := ["len"]
+    pyFns := ["dict_length", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(d) >= 0"
     source := "Tharkun catalogue seq-terms:dict-len-nonneg"
     status := .proven, prop := ``SeqTermsDictLenNonneg, thm := some ``seqTermsDictLenNonneg_proven },
   { id := "tharkun-seq-terms-index-bound-int", pyFile := "Objects/listobject.c"
-    pyFns := ["len", "list.__contains__", "list.index"]
+    pyFns := ["builtin_len", "list_contains", "list_index_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, xs.index(x) < len(xs)"
     source := "Tharkun catalogue seq-terms:index-bound-int"
     status := .proven, prop := ``SeqTermsIndexBoundInt, thm := some ``seqTermsIndexBoundInt_proven },
   { id := "tharkun-seq-terms-index-bound-str", pyFile := "Objects/listobject.c"
-    pyFns := ["len", "list.__contains__", "list.index"]
+    pyFns := ["builtin_len", "list_contains", "list_index_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, xs.index(x) < len(xs)"
     source := "Tharkun catalogue seq-terms:index-bound-str"
     status := .proven, prop := ``SeqTermsIndexBoundStr, thm := some ``seqTermsIndexBoundStr_proven },
   { id := "tharkun-seq-terms-sorted-length-int", pyFile := "Python/bltinmodule.c"
-    pyFns := ["len", "sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(sorted(xs)) == len(xs)"
     source := "Tharkun catalogue seq-terms:sorted-length-int"
     status := .proven, prop := ``SeqTermsSortedLengthInt, thm := some ``seqTermsSortedLengthInt_proven },
   { id := "tharkun-seq-terms-sorted-length-str", pyFile := "Python/bltinmodule.c"
-    pyFns := ["len", "sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(sorted(xs)) == len(xs)"
     source := "Tharkun catalogue seq-terms:sorted-length-str"
     status := .proven, prop := ``SeqTermsSortedLengthStr, thm := some ``seqTermsSortedLengthStr_proven },
   { id := "tharkun-seq-terms-tuple-sorted-length-int", pyFile := "Objects/tupleobject.c"
-    pyFns := ["len", "sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl", "builtin_len", "tuple_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(sorted(t)) == len(t)"
     source := "Tharkun catalogue seq-terms:tuple-sorted-length-int"
     status := .proven, prop := ``SeqTermsTupleSortedLengthInt, thm := some ``seqTermsTupleSortedLengthInt_proven },
   { id := "tharkun-seq-terms-tuple-sorted-length-str", pyFile := "Objects/tupleobject.c"
-    pyFns := ["len", "sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl", "builtin_len", "tuple_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(sorted(t)) == len(t)"
     source := "Tharkun catalogue seq-terms:tuple-sorted-length-str"
     status := .proven, prop := ``SeqTermsTupleSortedLengthStr, thm := some ``seqTermsTupleSortedLengthStr_proven },
   { id := "tharkun-seqs-sorted-length", pyFile := "Python/bltinmodule.c"
-    pyFns := ["len", "sorted"]
+    pyFns := ["builtin_sorted", "list_extend_fast", "list_sort_impl", "builtin_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(sorted(xs)) == len(xs)"
     source := "Tharkun catalogue seqs:sorted-length"
     status := .proven, prop := ``SeqsSortedLength, thm := some ``seqsSortedLength_proven },
   { id := "tharkun-set-set-copy-length", pyFile := "Objects/setobject.c"
-    pyFns := ["len", "set.copy"]
+    pyFns := ["builtin_len", "set_copy_impl", "set_len"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s.copy()) == len(s)"
     source := "Tharkun catalogue set:set-copy-length"
     status := .proven, prop := ``SetSetCopyLength, thm := some ``setSetCopyLength_proven },
   { id := "tharkun-str-ops-casefold-idempotent", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.casefold"]
+    pyFns := ["unicode_casefold_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.casefold().casefold() == s.casefold()"
     source := "Tharkun catalogue str-ops:casefold-idempotent"
     status := .proven, prop := ``StrOpsCasefoldIdempotent, thm := some ``strOpsCasefoldIdempotent_proven },
   { id := "tharkun-str-ops-concat-assoc", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["operator.add"]
+    pyFns := ["PyUnicode_Concat"]
     statement := "For all inputs satisfying the exact type and operation premises, (s + t) + u == s + (t + u)"
     source := "Tharkun catalogue str-ops:concat-assoc"
     status := .proven, prop := ``StrOpsConcatAssoc, thm := some ``strOpsConcatAssoc_proven },
   { id := "tharkun-str-ops-concat-empty-left", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_Concat"]
     statement := "For all inputs satisfying the exact type and operation premises, '' + s == s"
     source := "Tharkun catalogue str-ops:concat-empty-left"
     status := .proven, prop := ``StrOpsConcatEmptyLeft, thm := some ``strOpsConcatEmptyLeft_proven },
   { id := "tharkun-str-ops-concat-empty-right", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_Concat"]
     statement := "For all inputs satisfying the exact type and operation premises, s + '' == s"
     source := "Tharkun catalogue str-ops:concat-empty-right"
     status := .proven, prop := ``StrOpsConcatEmptyRight, thm := some ``strOpsConcatEmptyRight_proven },
   { id := "tharkun-str-ops-concat-length", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len"]
+    pyFns := ["PyUnicode_Concat", "builtin_len", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s + t) == len(s) + len(t)"
     source := "Tharkun catalogue str-ops:concat-length"
     status := .proven, prop := ``StrOpsConcatLength, thm := some ``strOpsConcatLength_proven },
   { id := "tharkun-str-ops-contains-find", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.__contains__", "str.find"]
+    pyFns := ["PyUnicode_Contains", "unicode_find_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, (t in s) == (s.find(t) >= 0)"
     source := "Tharkun catalogue str-ops:contains-find"
     status := .proven, prop := ``StrOpsContainsFind, thm := some ``strOpsContainsFind_proven },
   { id := "tharkun-str-ops-endswith-concat", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.endswith"]
+    pyFns := ["PyUnicode_Concat", "unicode_endswith_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, (s + t).endswith(t) == True"
     source := "Tharkun catalogue str-ops:endswith-concat"
     status := .proven, prop := ``StrOpsEndswithConcat, thm := some ``strOpsEndswithConcat_proven },
   { id := "tharkun-str-ops-endswith-empty", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.endswith"]
+    pyFns := ["unicode_endswith_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.endswith('') == True"
     source := "Tharkun catalogue str-ops:endswith-empty"
     status := .proven, prop := ``StrOpsEndswithEmpty, thm := some ``strOpsEndswithEmpty_proven },
   { id := "tharkun-str-ops-eq-symm", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_RichCompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (s == t) == (t == s)"
     source := "Tharkun catalogue str-ops:eq-symm"
     status := .proven, prop := ``StrOpsEqSymm, thm := some ``strOpsEqSymm_proven },
   { id := "tharkun-str-ops-find-bound", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.find"]
+    pyFns := ["builtin_len", "unicode_find_impl", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, s.find(t) <= len(s) - len(t)"
     source := "Tharkun catalogue str-ops:find-bound"
     status := .proven, prop := ``StrOpsFindBound, thm := some ``strOpsFindBound_proven },
   { id := "tharkun-str-ops-find-missing", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.find"]
+    pyFns := ["builtin_len", "unicode_find_impl", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, s.find(t) == -1"
     source := "Tharkun catalogue str-ops:find-missing"
     status := .proven, prop := ``StrOpsFindMissing, thm := some ``strOpsFindMissing_proven },
   { id := "tharkun-str-ops-ge-flip", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_RichCompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (s >= t) == (t <= s)"
     source := "Tharkun catalogue str-ops:ge-flip"
     status := .proven, prop := ``StrOpsGeFlip, thm := some ``strOpsGeFlip_proven },
   { id := "tharkun-str-ops-gt-flip", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_RichCompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (s > t) == (t < s)"
     source := "Tharkun catalogue str-ops:gt-flip"
     status := .proven, prop := ``StrOpsGtFlip, thm := some ``strOpsGtFlip_proven },
   { id := "tharkun-str-ops-join-length-2", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "list.__getitem__", "str.join"]
+    pyFns := ["builtin_len", "list_subscript", "unicode_join", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(sep.join(xs)) == len(xs[0]) + len(sep) + len(xs[1])"
     source := "Tharkun catalogue str-ops:join-length-2"
     status := .proven, prop := ``StrOpsJoinLength2, thm := some ``strOpsJoinLength2_proven },
   { id := "tharkun-str-ops-join-rsplit-roundtrip", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.join", "str.rsplit"]
+    pyFns := ["builtin_len", "unicode_join", "unicode_rsplit_impl", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, sep.join(s.rsplit(sep)) == s"
     source := "Tharkun catalogue str-ops:join-rsplit-roundtrip"
     status := .proven, prop := ``StrOpsJoinRsplitRoundtrip, thm := some ``strOpsJoinRsplitRoundtrip_proven },
   { id := "tharkun-str-ops-join-singleton", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "list.__getitem__", "str.join"]
+    pyFns := ["builtin_len", "list_subscript", "unicode_join", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, sep.join(xs) == xs[0]"
     source := "Tharkun catalogue str-ops:join-singleton"
     status := .proven, prop := ``StrOpsJoinSingleton, thm := some ``strOpsJoinSingleton_proven },
   { id := "tharkun-str-ops-join-split-roundtrip", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.join", "str.split"]
+    pyFns := ["builtin_len", "unicode_join", "unicode_split_impl", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, sep.join(s.split(sep)) == s"
     source := "Tharkun catalogue str-ops:join-split-roundtrip"
     status := .proven, prop := ``StrOpsJoinSplitRoundtrip, thm := some ``strOpsJoinSplitRoundtrip_proven },
   { id := "tharkun-str-ops-le-flip", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_RichCompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (s <= t) == (t >= s)"
     source := "Tharkun catalogue str-ops:le-flip"
     status := .proven, prop := ``StrOpsLeFlip, thm := some ``strOpsLeFlip_proven },
   { id := "tharkun-str-ops-lstrip-idempotent", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.lstrip"]
+    pyFns := ["unicode_lstrip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.lstrip().lstrip() == s.lstrip()"
     source := "Tharkun catalogue str-ops:lstrip-idempotent"
     status := .proven, prop := ``StrOpsLstripIdempotent, thm := some ``strOpsLstripIdempotent_proven },
   { id := "tharkun-str-ops-lstrip-length-bound", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.lstrip"]
+    pyFns := ["builtin_len", "unicode_lstrip_impl", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s.lstrip()) <= len(s)"
     source := "Tharkun catalogue str-ops:lstrip-length-bound"
     status := .proven, prop := ``StrOpsLstripLengthBound, thm := some ``strOpsLstripLengthBound_proven },
   { id := "tharkun-str-ops-lt-flip", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_RichCompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (s < t) == (t > s)"
     source := "Tharkun catalogue str-ops:lt-flip"
     status := .proven, prop := ``StrOpsLtFlip, thm := some ``strOpsLtFlip_proven },
   { id := "tharkun-str-ops-mult-one", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["operator.mul"]
+    pyFns := ["unicode_repeat"]
     statement := "For all inputs satisfying the exact type and operation premises, s * 1 == s"
     source := "Tharkun catalogue str-ops:mult-one"
     status := .proven, prop := ``StrOpsMultOne, thm := some ``strOpsMultOne_proven },
   { id := "tharkun-str-ops-mult-zero", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["operator.mul"]
+    pyFns := ["unicode_repeat"]
     statement := "For all inputs satisfying the exact type and operation premises, s * 0 == \"\""
     source := "Tharkun catalogue str-ops:mult-zero"
     status := .proven, prop := ``StrOpsMultZero, thm := some ``strOpsMultZero_proven },
   { id := "tharkun-str-ops-ne-symm", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_RichCompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (s != t) == (t != s)"
     source := "Tharkun catalogue str-ops:ne-symm"
     status := .proven, prop := ``StrOpsNeSymm, thm := some ``strOpsNeSymm_proven },
   { id := "tharkun-str-ops-not-eq", pyFile := "Objects/unicodeobject.c"
-    pyFns := []
+    pyFns := ["PyUnicode_RichCompare"]
     statement := "For all inputs satisfying the exact type and operation premises, (not (s == t)) == (s != t)"
     source := "Tharkun catalogue str-ops:not-eq"
     status := .proven, prop := ``StrOpsNotEq, thm := some ``strOpsNotEq_proven },
   { id := "tharkun-str-ops-removeprefix-empty", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.removeprefix"]
+    pyFns := ["unicode_removeprefix_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.removeprefix('') == s"
     source := "Tharkun catalogue str-ops:removeprefix-empty"
     status := .proven, prop := ``StrOpsRemoveprefixEmpty, thm := some ``strOpsRemoveprefixEmpty_proven },
   { id := "tharkun-str-ops-removeprefix-self", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.removeprefix"]
+    pyFns := ["unicode_removeprefix_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.removeprefix(s) == ''"
     source := "Tharkun catalogue str-ops:removeprefix-self"
     status := .proven, prop := ``StrOpsRemoveprefixSelf, thm := some ``strOpsRemoveprefixSelf_proven },
   { id := "tharkun-str-ops-removesuffix-empty", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.removesuffix"]
+    pyFns := ["unicode_removesuffix_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.removesuffix('') == s"
     source := "Tharkun catalogue str-ops:removesuffix-empty"
     status := .proven, prop := ``StrOpsRemovesuffixEmpty, thm := some ``strOpsRemovesuffixEmpty_proven },
   { id := "tharkun-str-ops-removesuffix-self", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.removesuffix"]
+    pyFns := ["unicode_removesuffix_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.removesuffix(s) == ''"
     source := "Tharkun catalogue str-ops:removesuffix-self"
     status := .proven, prop := ``StrOpsRemovesuffixSelf, thm := some ``strOpsRemovesuffixSelf_proven },
   { id := "tharkun-str-ops-repeat-length", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "max"]
+    pyFns := ["unicode_repeat", "builtin_len", "builtin_max", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s * n) == len(s) * max(n, 0)"
     source := "Tharkun catalogue str-ops:repeat-length"
     status := .proven, prop := ``StrOpsRepeatLength, thm := some ``strOpsRepeatLength_proven },
   { id := "tharkun-str-ops-replace-self", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.replace"]
+    pyFns := ["unicode_replace_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.replace(t, t) == s"
     source := "Tharkun catalogue str-ops:replace-self"
     status := .proven, prop := ``StrOpsReplaceSelf, thm := some ``strOpsReplaceSelf_proven },
   { id := "tharkun-str-ops-rstrip-idempotent", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.rstrip"]
+    pyFns := ["unicode_rstrip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.rstrip().rstrip() == s.rstrip()"
     source := "Tharkun catalogue str-ops:rstrip-idempotent"
     status := .proven, prop := ``StrOpsRstripIdempotent, thm := some ``strOpsRstripIdempotent_proven },
   { id := "tharkun-str-ops-rstrip-length-bound", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.rstrip"]
+    pyFns := ["builtin_len", "unicode_rstrip_impl", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s.rstrip()) <= len(s)"
     source := "Tharkun catalogue str-ops:rstrip-length-bound"
     status := .proven, prop := ``StrOpsRstripLengthBound, thm := some ``strOpsRstripLengthBound_proven },
   { id := "tharkun-str-ops-split-count", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.count", "str.split"]
+    pyFns := ["builtin_len", "unicode_count_impl", "unicode_split_impl", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s.split(sep)) == s.count(sep) + 1"
     source := "Tharkun catalogue str-ops:split-count"
     status := .proven, prop := ``StrOpsSplitCount, thm := some ``strOpsSplitCount_proven },
   { id := "tharkun-str-ops-startswith-concat", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.startswith"]
+    pyFns := ["PyUnicode_Concat", "unicode_startswith_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, (s + t).startswith(s) == True"
     source := "Tharkun catalogue str-ops:startswith-concat"
     status := .proven, prop := ``StrOpsStartswithConcat, thm := some ``strOpsStartswithConcat_proven },
   { id := "tharkun-str-ops-startswith-empty", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.startswith"]
+    pyFns := ["unicode_startswith_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.startswith('') == True"
     source := "Tharkun catalogue str-ops:startswith-empty"
     status := .proven, prop := ``StrOpsStartswithEmpty, thm := some ``strOpsStartswithEmpty_proven },
   { id := "tharkun-str-ops-strip-chars-idempotent", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.strip"]
+    pyFns := ["unicode_strip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.strip(c).strip(c) == s.strip(c)"
     source := "Tharkun catalogue str-ops:strip-chars-idempotent"
     status := .proven, prop := ``StrOpsStripCharsIdempotent, thm := some ``strOpsStripCharsIdempotent_proven },
   { id := "tharkun-str-ops-strip-chars-split", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.lstrip", "str.rstrip", "str.strip"]
+    pyFns := ["unicode_lstrip_impl", "unicode_rstrip_impl", "unicode_strip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.strip(c) == s.lstrip(c).rstrip(c)"
     source := "Tharkun catalogue str-ops:strip-chars-split"
     status := .proven, prop := ``StrOpsStripCharsSplit, thm := some ``strOpsStripCharsSplit_proven },
   { id := "tharkun-str-ops-strip-split", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.lstrip", "str.rstrip", "str.strip"]
+    pyFns := ["unicode_lstrip_impl", "unicode_rstrip_impl", "unicode_strip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.strip() == s.lstrip().rstrip()"
     source := "Tharkun catalogue str-ops:strip-split"
     status := .proven, prop := ``StrOpsStripSplit, thm := some ``strOpsStripSplit_proven },
   { id := "tharkun-str-str-getitem-index-length", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.__getitem__"]
+    pyFns := ["builtin_len", "unicode_subscript", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s[k]) == 1"
     source := "Tharkun catalogue str:str-getitem-index-length"
     status := .proven, prop := ``StrStrGetitemIndexLength, thm := some ``strStrGetitemIndexLength_proven },
   { id := "tharkun-str-str-getitem-slice-empty", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "slice", "str.__getitem__"]
+    pyFns := ["builtin_len", "unicode_subscript", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s[k:k]) == 0"
     source := "Tharkun catalogue str:str-getitem-slice-empty"
     status := .proven, prop := ``StrStrGetitemSliceEmpty, thm := some ``strStrGetitemSliceEmpty_proven },
   { id := "tharkun-str-str-getitem-slice-length", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "slice", "str.__getitem__"]
+    pyFns := ["builtin_len", "unicode_subscript", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s[a:b]) == b - a"
     source := "Tharkun catalogue str:str-getitem-slice-length"
     status := .proven, prop := ``StrStrGetitemSliceLength, thm := some ``strStrGetitemSliceLength_proven },
   { id := "tharkun-str-str-getitem-slice-length-bound", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "slice", "str.__getitem__"]
+    pyFns := ["builtin_len", "unicode_subscript", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s[a:b]) <= len(s)"
     source := "Tharkun catalogue str:str-getitem-slice-length-bound"
     status := .proven, prop := ``StrStrGetitemSliceLengthBound, thm := some ``strStrGetitemSliceLengthBound_proven },
   { id := "tharkun-str-str-lower-idempotent", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.lower"]
+    pyFns := ["unicode_lower_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.lower().lower() == s.lower()"
     source := "Tharkun catalogue str:str-lower-idempotent"
     status := .proven, prop := ``StrStrLowerIdempotent, thm := some ``strStrLowerIdempotent_proven },
   { id := "tharkun-str-str-strip-idempotent", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.strip"]
+    pyFns := ["unicode_strip_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.strip().strip() == s.strip()"
     source := "Tharkun catalogue str:str-strip-idempotent"
     status := .proven, prop := ``StrStrStripIdempotent, thm := some ``strStrStripIdempotent_proven },
   { id := "tharkun-str-str-strip-length-bound", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["len", "str.strip"]
+    pyFns := ["builtin_len", "unicode_strip_impl", "unicode_length"]
     statement := "For all inputs satisfying the exact type and operation premises, len(s.strip()) <= len(s)"
     source := "Tharkun catalogue str:str-strip-length-bound"
     status := .proven, prop := ``StrStrStripLengthBound, thm := some ``strStrStripLengthBound_proven },
   { id := "tharkun-str-str-upper-idempotent", pyFile := "Objects/unicodeobject.c"
-    pyFns := ["str.upper"]
+    pyFns := ["unicode_upper_impl"]
     statement := "For all inputs satisfying the exact type and operation premises, s.upper().upper() == s.upper()"
     source := "Tharkun catalogue str:str-upper-idempotent"
     status := .proven, prop := ``StrStrUpperIdempotent, thm := some ``strStrUpperIdempotent_proven }]
