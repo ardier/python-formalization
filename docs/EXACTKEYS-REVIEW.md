@@ -19,5 +19,5 @@ protocol theorem alone does not establish a dict copy or union theorem.
 Generate the reference file with PYTHONHASHSEED=0 and
 difftest/exactkeys_diff.py. Build PyLean.DictSet.ExactKeysEntries and check
 lean/ExactKeysDiff.lean against that slice. There are 17,000 rows per seed
-for seeds 113, 539 and 20261215. All 51,000 agreed on CPython 3.14.4.
-A 3.15.2 reference run and other build configurations remain unverified.
+for seeds 113, 539 and 20261215. All 51,000 agreed on both CPython 3.14.4 and 3.15.2.
+Both entries passed the slice audit. Other build configurations remain unverified.
