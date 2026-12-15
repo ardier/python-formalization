@@ -1,3 +1,4 @@
+import PyLean.DictSet.ExactKeysEntries
 import PyLean.Core
 import PyLean.Registry
 import PyLean.DiffCore

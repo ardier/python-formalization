@@ -3,6 +3,7 @@ import PyLean
 /-! Every module's registry entries, for `Audit.lean` and `Report.lean`. -/
 
 def PyLean.allEntries : List PyLean.Registry.Entry :=
+  PyLean.DictSet.ExactKeys.entries ++
   PyLean.Ipaddress.entries ++
   PyLean.ImportSys.entries ++
   PyLean.AsyncioLocks.entries ++
