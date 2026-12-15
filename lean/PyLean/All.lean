@@ -4,6 +4,7 @@ import PyLean
 
 def PyLean.allEntries : List PyLean.Registry.Entry :=
   PyLean.BuiltinSeq.entries ++
+  PyLean.DictSet.ExactKeys.entries ++
   PyLean.Ipaddress.entries ++
   PyLean.ImportSys.entries ++
   PyLean.AsyncioLocks.entries ++
