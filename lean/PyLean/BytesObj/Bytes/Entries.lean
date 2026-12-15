@@ -1,3 +1,4 @@
+import PyLean.BytesObj.Bytes.StripCaseLaws
 import PyLean.Registry
 import PyLean.BytesObj.Bytes.Specs4
 import PyLean.BytesObj.Bytes.HeapProps3
@@ -15,6 +16,21 @@ namespace PyLean.BytesObj.Bytes
 open PyLean.Registry
 
 def entries : List Entry := [
+  { id := "bytesobj-strip-laws", pyFile := "Objects/bytesobject.c"
+    pyFns := ["bytes.strip", "bytes.lstrip", "bytes.rstrip", "str.strip", "str.lstrip", "str.rstrip"]
+    statement := "For bytes and str, every chars (None included) and every strip kind: s.strip(chars) == s.lstrip(chars).rstrip(chars), and strip, lstrip and rstrip are idempotent."
+    source := "method vs equivalent method; strip docstrings (bytesobject.c:2091-2158, unicodeobject.c:12328-12473)"
+    status := .proven, prop := ``StripLaws, thm := some ``stripLaws_proven },
+  { id := "bytesobj-case-idempotent", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_lower", "_Py_bytes_upper"]
+    statement := "For every byte string, b.lower().lower() == b.lower() and b.upper().upper() == b.upper()."
+    source := "docstrings, bytes_methods.c:245-270"
+    status := .proven, prop := ``CaseIdempotent, thm := some ``caseIdempotent_proven },
+  { id := "bytesobj-richcompare-swap", pyFile := "Objects/bytesobject.c"
+    pyFns := ["bytes_richcompare"]
+    statement := "For all byte strings a and b, (a < b) == (b > a) and (a <= b) == (b >= a), through the first-byte shortcut and memcmp."
+    source := "invariant: swapped operands (bytesobject.c:1650-1711)"
+    status := .proven, prop := ``RichcompareSwap, thm := some ``richcompareSwap_proven },
   { id := "bytesobj-bytes-class-shortcut", pyFile := "Objects/bytes_methods.c"
     pyFns := ["_Py_bytes_isspace", "_Py_bytes_isalpha", "_Py_bytes_isalnum", "_Py_bytes_isdigit",
       "bytearray_isspace", "bytearray_isalpha", "bytearray_isalnum", "bytearray_isdigit"]
