@@ -1,3 +1,4 @@
+import PyLean.BuiltinSeq
 import PyLean.Core
 import PyLean.Registry
 import PyLean.DiffCore
