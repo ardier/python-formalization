@@ -23,5 +23,5 @@ Join uses the model's total output-size check.
 Run difftest/builtinseq_diff.py with the reference interpreter. Build the
 PyLean.BuiltinSeq slice and check lean/BuiltinSeqDiff.lean against it. Three
 fixed seeds exercise 51,000 native rows including surrogates, wide integers,
-duplicates and sizes 0, 1, 2, 3, 17 and 65. CPython 3.14.4 agreed on all
-rows. Verification against 3.15.2 is pending.
+duplicates and sizes 0, 1, 2, 3, 17 and 65. CPython 3.14.4 and 3.15.2 agreed on all
+rows. All five registry entries passed the slice audit.
