@@ -1,3 +1,7 @@
+import PyLean.Tharkun.ListObservations
+import PyLean.Tharkun.ShiftAndRepeat
+import PyLean.Tharkun.SignedRanges
+import PyLean.Tharkun.IteratorLaws
 import PyLean.Tharkun.BitSums
 import PyLean.Tharkun.Decisions
 import PyLean.Tharkun.IntegerResults
@@ -39,6 +43,236 @@ open PyLean.Registry
 set_option maxRecDepth 8192
 
 def entries : List Entry := [
+  { id := "tharkun-contract-itertools-more-repeat-length", pyFile := "Modules/itertoolsmodule.c"
+    pyFns := ["len", "list", "itertools.repeat", "max"]
+    statement := "On the catalogue premises, len(list(itertools.repeat(x, n))) == max(0, n)"
+    source := "Tharkun catalogue contract-itertools-more:repeat-length"
+    status := .proven, prop := ``ContractItertoolsMoreRepeatLength, thm := some ``contractItertoolsMoreRepeatLength_proven },
+  { id := "tharkun-int-ops-lshift-3", pyFile := "Objects/longobject.c"
+    pyFns := ["operator.lshift"]
+    statement := "On the catalogue premises, x << 3 == x * 8"
+    source := "Tharkun catalogue int-ops:lshift-3"
+    status := .proven, prop := ``IntOpsLshift3, thm := some ``intOpsLshift3_proven },
+  { id := "tharkun-int-ops-lshift-mul", pyFile := "Objects/longobject.c"
+    pyFns := ["long_lshift"]
+    statement := "On the catalogue premises, x << k == x * (1 << k)"
+    source := "Tharkun catalogue int-ops:lshift-mul"
+    status := .proven, prop := ``IntOpsLshiftMul, thm := some ``intOpsLshiftMul_proven },
+  { id := "tharkun-int-ops-lshift-one-double", pyFile := "Objects/longobject.c"
+    pyFns := ["long_lshift"]
+    statement := "On the catalogue premises, x << 1 == x + x"
+    source := "Tharkun catalogue int-ops:lshift-one-double"
+    status := .proven, prop := ``IntOpsLshiftOneDouble, thm := some ``intOpsLshiftOneDouble_proven },
+  { id := "tharkun-int-ops-lshift-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["long_lshift"]
+    statement := "On the catalogue premises, x << 0 == x"
+    source := "Tharkun catalogue int-ops:lshift-zero"
+    status := .proven, prop := ``IntOpsLshiftZero, thm := some ``intOpsLshiftZero_proven },
+  { id := "tharkun-int-ops-rshift-3", pyFile := "Objects/longobject.c"
+    pyFns := ["operator.rshift"]
+    statement := "On the catalogue premises, x >> 3 == x // 8"
+    source := "Tharkun catalogue int-ops:rshift-3"
+    status := .proven, prop := ``IntOpsRshift3, thm := some ``intOpsRshift3_proven },
+  { id := "tharkun-int-ops-rshift-floordiv", pyFile := "Objects/longobject.c"
+    pyFns := ["long_rshift"]
+    statement := "On the catalogue premises, x >> k == x // (1 << k)"
+    source := "Tharkun catalogue int-ops:rshift-floordiv"
+    status := .proven, prop := ``IntOpsRshiftFloordiv, thm := some ``intOpsRshiftFloordiv_proven },
+  { id := "tharkun-int-ops-rshift-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["long_rshift"]
+    statement := "On the catalogue premises, x >> 0 == x"
+    source := "Tharkun catalogue int-ops:rshift-zero"
+    status := .proven, prop := ``IntOpsRshiftZero, thm := some ``intOpsRshiftZero_proven },
+  { id := "tharkun-int-ops-shift-roundtrip", pyFile := "Objects/longobject.c"
+    pyFns := ["long_rshift", "long_lshift"]
+    statement := "On the catalogue premises, (x << k) >> k == x"
+    source := "Tharkun catalogue int-ops:shift-roundtrip"
+    status := .proven, prop := ``IntOpsShiftRoundtrip, thm := some ``intOpsShiftRoundtrip_proven },
+  { id := "tharkun-iter-builtins-range-contains", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range"]
+    statement := "On the catalogue premises, (x in range(a, b)) == True"
+    source := "Tharkun catalogue iter-builtins:range-contains"
+    status := .proven, prop := ``IterBuiltinsRangeContains, thm := some ``iterBuiltinsRangeContains_proven },
+  { id := "tharkun-iter-builtins-range-contains-any-sign", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range", "operator.mod"]
+    statement := "On the catalogue premises, (x in range(a, b, s)) == (s > 0 and a <= x < b and (x - a) % s == 0 or s < 0 and b < x <= a and (x - a) % s == 0)"
+    source := "Tharkun catalogue iter-builtins:range-contains-any-sign"
+    status := .proven, prop := ``IterBuiltinsRangeContainsAnySign, thm := some ``iterBuiltinsRangeContainsAnySign_proven },
+  { id := "tharkun-iter-builtins-range-contains-step-neg", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range"]
+    statement := "On the catalogue premises, (x in range(a, b, s)) == True"
+    source := "Tharkun catalogue iter-builtins:range-contains-step-neg"
+    status := .proven, prop := ``IterBuiltinsRangeContainsStepNeg, thm := some ``iterBuiltinsRangeContainsStepNeg_proven },
+  { id := "tharkun-iter-builtins-range-contains-step-pos", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range"]
+    statement := "On the catalogue premises, (x in range(a, b, s)) == True"
+    source := "Tharkun catalogue iter-builtins:range-contains-step-pos"
+    status := .proven, prop := ``IterBuiltinsRangeContainsStepPos, thm := some ``iterBuiltinsRangeContainsStepPos_proven },
+  { id := "tharkun-iter-builtins-range-getitem-index", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range", "range.__getitem__"]
+    statement := "On the catalogue premises, range(a, b, s)[i] == a + i * s"
+    source := "Tharkun catalogue iter-builtins:range-getitem-index"
+    status := .proven, prop := ``IterBuiltinsRangeGetitemIndex, thm := some ``iterBuiltinsRangeGetitemIndex_proven },
+  { id := "tharkun-iter-builtins-range-getitem-last", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range", "range.__getitem__", "len", "max"]
+    statement := "On the catalogue premises, range(a, b, s)[-1] == a + (len(range(a, b, s)) - 1) * s"
+    source := "Tharkun catalogue iter-builtins:range-getitem-last"
+    status := .proven, prop := ``IterBuiltinsRangeGetitemLast, thm := some ``iterBuiltinsRangeGetitemLast_proven },
+  { id := "tharkun-iter-builtins-range-getitem-negative-index", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range", "range.__getitem__", "len", "max"]
+    statement := "On the catalogue premises, range(a, b, s)[i] == a + (i + len(range(a, b, s))) * s"
+    source := "Tharkun catalogue iter-builtins:range-getitem-negative-index"
+    status := .proven, prop := ``IterBuiltinsRangeGetitemNegativeIndex, thm := some ``iterBuiltinsRangeGetitemNegativeIndex_proven },
+  { id := "tharkun-iter-builtins-range-len", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range", "len", "max"]
+    statement := "On the catalogue premises, len(range(a, b)) == max(b - a, 0)"
+    source := "Tharkun catalogue iter-builtins:range-len"
+    status := .proven, prop := ``IterBuiltinsRangeLen, thm := some ``iterBuiltinsRangeLen_proven },
+  { id := "tharkun-iter-builtins-range-len-any-sign", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range", "len", "max"]
+    statement := "On the catalogue premises, len(range(a, b, s)) == max(-((a - b) // s), 0)"
+    source := "Tharkun catalogue iter-builtins:range-len-any-sign"
+    status := .proven, prop := ``IterBuiltinsRangeLenAnySign, thm := some ``iterBuiltinsRangeLenAnySign_proven },
+  { id := "tharkun-iter-builtins-range-len-step-neg", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range", "len", "max"]
+    statement := "On the catalogue premises, len(range(a, b, s)) == max((a - b - s - 1) // -s, 0)"
+    source := "Tharkun catalogue iter-builtins:range-len-step-neg"
+    status := .proven, prop := ``IterBuiltinsRangeLenStepNeg, thm := some ``iterBuiltinsRangeLenStepNeg_proven },
+  { id := "tharkun-iter-builtins-range-len-step-pos", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range", "len", "max"]
+    statement := "On the catalogue premises, len(range(a, b, s)) == max((b - a + s - 1) // s, 0)"
+    source := "Tharkun catalogue iter-builtins:range-len-step-pos"
+    status := .proven, prop := ``IterBuiltinsRangeLenStepPos, thm := some ``iterBuiltinsRangeLenStepPos_proven },
+  { id := "tharkun-iter-builtins-repeat-sum-empty", pyFile := "Modules/itertoolsmodule.c"
+    pyFns := ["sum", "itertools.repeat"]
+    statement := "On the catalogue premises, sum(itertools.repeat(x, n)) == 0"
+    source := "Tharkun catalogue iter-builtins:repeat-sum-empty"
+    status := .proven, prop := ``IterBuiltinsRepeatSumEmpty, thm := some ``iterBuiltinsRepeatSumEmpty_proven },
+  { id := "tharkun-iter-builtins-repeat-sum-nonneg", pyFile := "Modules/itertoolsmodule.c"
+    pyFns := ["sum", "itertools.repeat"]
+    statement := "On the catalogue premises, sum(itertools.repeat(x, n)) == x * n"
+    source := "Tharkun catalogue iter-builtins:repeat-sum-nonneg"
+    status := .proven, prop := ``IterBuiltinsRepeatSumNonneg, thm := some ``iterBuiltinsRepeatSumNonneg_proven },
+  { id := "tharkun-iter-builtins-repeat-sum-zero", pyFile := "Modules/itertoolsmodule.c"
+    pyFns := ["sum", "itertools.repeat"]
+    statement := "On the catalogue premises, sum(itertools.repeat(0, n)) == 0"
+    source := "Tharkun catalogue iter-builtins:repeat-sum-zero"
+    status := .proven, prop := ``IterBuiltinsRepeatSumZero, thm := some ``iterBuiltinsRepeatSumZero_proven },
+  { id := "tharkun-iter-builtins-series-sum", pyFile := "Modules/itertoolsmodule.c"
+    pyFns := ["itertools.repeat", "list", "sum", "max"]
+    statement := "On the catalogue premises, sum(list(itertools.repeat(v, n))) == v * max(n, 0)"
+    source := "Tharkun catalogue iter-builtins:series-sum"
+    status := .proven, prop := ``IterBuiltinsSeriesSum, thm := some ``iterBuiltinsSeriesSum_proven },
+  { id := "tharkun-list-effects-reverse-mirror-reference", pyFile := "Objects/listobject.c"
+    pyFns := ["list.reverse", "list.__getitem__", "len"]
+    statement := "On the catalogue premises, xs[k] is xs_pre[len(xs_pre) - 1 - k]"
+    source := "Tharkun catalogue list-effects:reverse-mirror-reference"
+    status := .proven, prop := ``ListEffectsReverseMirrorReference, thm := some ``listEffectsReverseMirrorReference_proven },
+  { id := "tharkun-list-list-copy-length", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.copy"]
+    statement := "On the catalogue premises, len(xs.copy()) == len(xs)"
+    source := "Tharkun catalogue list:list-copy-length"
+    status := .proven, prop := ``ListListCopyLength, thm := some ``listListCopyLength_proven },
+  { id := "tharkun-list-list-getitem-slice-empty", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "slice"]
+    statement := "On the catalogue premises, len(xs[k:k]) == 0"
+    source := "Tharkun catalogue list:list-getitem-slice-empty"
+    status := .proven, prop := ``ListListGetitemSliceEmpty, thm := some ``listListGetitemSliceEmpty_proven },
+  { id := "tharkun-list-list-getitem-slice-length", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "slice"]
+    statement := "On the catalogue premises, len(xs[a:b]) == b - a"
+    source := "Tharkun catalogue list:list-getitem-slice-length"
+    status := .proven, prop := ``ListListGetitemSliceLength, thm := some ``listListGetitemSliceLength_proven },
+  { id := "tharkun-list-list-getitem-slice-length-bound", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "slice"]
+    statement := "On the catalogue premises, len(xs[a:b]) <= len(xs)"
+    source := "Tharkun catalogue list:list-getitem-slice-length-bound"
+    status := .proven, prop := ``ListListGetitemSliceLengthBound, thm := some ``listListGetitemSliceLengthBound_proven },
+  { id := "tharkun-seq-cardinality-slice-length-q1-list", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "min", "max", "slice"]
+    statement := "On the catalogue premises, len(xs[a:b]) == max(0, min(b, len(xs)) - min(a, len(xs)))"
+    source := "Tharkun catalogue seq-cardinality:slice-length-q1-list"
+    status := .proven, prop := ``SeqCardinalitySliceLengthQ1List, thm := some ``seqCardinalitySliceLengthQ1List_proven },
+  { id := "tharkun-seq-cardinality-slice-length-q2-list", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "min", "max", "slice"]
+    statement := "On the catalogue premises, len(xs[a:b]) == max(0, min(max(len(xs) + b, 0), len(xs)) - min(a, len(xs)))"
+    source := "Tharkun catalogue seq-cardinality:slice-length-q2-list"
+    status := .proven, prop := ``SeqCardinalitySliceLengthQ2List, thm := some ``seqCardinalitySliceLengthQ2List_proven },
+  { id := "tharkun-seq-cardinality-slice-length-q3-list", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "min", "max", "slice"]
+    statement := "On the catalogue premises, len(xs[a:b]) == max(0, min(b, len(xs)) - min(max(len(xs) + a, 0), len(xs)))"
+    source := "Tharkun catalogue seq-cardinality:slice-length-q3-list"
+    status := .proven, prop := ``SeqCardinalitySliceLengthQ3List, thm := some ``seqCardinalitySliceLengthQ3List_proven },
+  { id := "tharkun-seq-cardinality-slice-length-q4-list", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "min", "max", "slice"]
+    statement := "On the catalogue premises, len(xs[a:b]) == max(0, min(max(len(xs) + b, 0), len(xs)) - min(max(len(xs) + a, 0), len(xs)))"
+    source := "Tharkun catalogue seq-cardinality:slice-length-q4-list"
+    status := .proven, prop := ``SeqCardinalitySliceLengthQ4List, thm := some ``seqCardinalitySliceLengthQ4List_proven },
+  { id := "tharkun-seq-terms-copy-eq", pyFile := "Objects/listobject.c"
+    pyFns := ["list.copy"]
+    statement := "On the catalogue premises, xs.copy() == xs"
+    source := "Tharkun catalogue seq-terms:copy-eq"
+    status := .proven, prop := ``SeqTermsCopyEq, thm := some ``seqTermsCopyEq_proven },
+  { id := "tharkun-seq-terms-copy-eq-int", pyFile := "Objects/listobject.c"
+    pyFns := ["list.copy"]
+    statement := "On the catalogue premises, xs.copy() == xs"
+    source := "Tharkun catalogue seq-terms:copy-eq-int"
+    status := .proven, prop := ``SeqTermsCopyEqInt, thm := some ``seqTermsCopyEqInt_proven },
+  { id := "tharkun-seq-terms-copy-eq-str", pyFile := "Objects/listobject.c"
+    pyFns := ["list.copy"]
+    statement := "On the catalogue premises, xs.copy() == xs"
+    source := "Tharkun catalogue seq-terms:copy-eq-str"
+    status := .proven, prop := ``SeqTermsCopyEqStr, thm := some ``seqTermsCopyEqStr_proven },
+  { id := "tharkun-seq-terms-copy-get-int", pyFile := "Objects/listobject.c"
+    pyFns := ["list.copy", "list.__getitem__", "len"]
+    statement := "On the catalogue premises, xs.copy()[i] == xs[i]"
+    source := "Tharkun catalogue seq-terms:copy-get-int"
+    status := .proven, prop := ``SeqTermsCopyGetInt, thm := some ``seqTermsCopyGetInt_proven },
+  { id := "tharkun-seq-terms-copy-get-str", pyFile := "Objects/listobject.c"
+    pyFns := ["list.copy", "list.__getitem__", "len"]
+    statement := "On the catalogue premises, xs.copy()[i] == xs[i]"
+    source := "Tharkun catalogue seq-terms:copy-get-str"
+    status := .proven, prop := ``SeqTermsCopyGetStr, thm := some ``seqTermsCopyGetStr_proven },
+  { id := "tharkun-seq-terms-copy-length-int", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.copy"]
+    statement := "On the catalogue premises, len(xs.copy()) == len(xs)"
+    source := "Tharkun catalogue seq-terms:copy-length-int"
+    status := .proven, prop := ``SeqTermsCopyLengthInt, thm := some ``seqTermsCopyLengthInt_proven },
+  { id := "tharkun-seq-terms-copy-length-str", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.copy"]
+    statement := "On the catalogue premises, len(xs.copy()) == len(xs)"
+    source := "Tharkun catalogue seq-terms:copy-length-str"
+    status := .proven, prop := ``SeqTermsCopyLengthStr, thm := some ``seqTermsCopyLengthStr_proven },
+  { id := "tharkun-seq-terms-slice-length-int", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "slice"]
+    statement := "On the catalogue premises, len(xs[lo:hi]) == hi - lo"
+    source := "Tharkun catalogue seq-terms:slice-length-int"
+    status := .proven, prop := ``SeqTermsSliceLengthInt, thm := some ``seqTermsSliceLengthInt_proven },
+  { id := "tharkun-seq-terms-slice-length-str", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list.__getitem__", "slice"]
+    statement := "On the catalogue premises, len(xs[lo:hi]) == hi - lo"
+    source := "Tharkun catalogue seq-terms:slice-length-str"
+    status := .proven, prop := ``SeqTermsSliceLengthStr, thm := some ``seqTermsSliceLengthStr_proven },
+  { id := "tharkun-seqs-range-len-empty-neg", pyFile := "Objects/rangeobject.c"
+    pyFns := ["len", "range"]
+    statement := "On the catalogue premises, len(range(a, b, c)) == 0"
+    source := "Tharkun catalogue seqs:range-len-empty-neg"
+    status := .proven, prop := ``SeqsRangeLenEmptyNeg, thm := some ``seqsRangeLenEmptyNeg_proven },
+  { id := "tharkun-seqs-range-len-empty-pos", pyFile := "Objects/rangeobject.c"
+    pyFns := ["len", "range"]
+    statement := "On the catalogue premises, len(range(a, b, c)) == 0"
+    source := "Tharkun catalogue seqs:range-len-empty-pos"
+    status := .proven, prop := ``SeqsRangeLenEmptyPos, thm := some ``seqsRangeLenEmptyPos_proven },
+  { id := "tharkun-seqs-range-len-neg", pyFile := "Objects/rangeobject.c"
+    pyFns := ["len", "range"]
+    statement := "On the catalogue premises, len(range(a, b, c)) == (a - b + (-c) - 1) // (-c)"
+    source := "Tharkun catalogue seqs:range-len-neg"
+    status := .proven, prop := ``SeqsRangeLenNeg, thm := some ``seqsRangeLenNeg_proven },
+  { id := "tharkun-seqs-range-len-pos", pyFile := "Objects/rangeobject.c"
+    pyFns := ["len", "range"]
+    statement := "On the catalogue premises, len(range(a, b, c)) == (b - a + c - 1) // c"
+    source := "Tharkun catalogue seqs:range-len-pos"
+    status := .proven, prop := ``SeqsRangeLenPos, thm := some ``seqsRangeLenPos_proven },
   { id := "tharkun-int-ops-and-plus-or", pyFile := "Objects/longobject.c"
     pyFns := ["long_bitwise"]
     statement := "On the catalogue premises, (x & y) + (x | y) == x + y"
