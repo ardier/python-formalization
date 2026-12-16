@@ -1016,4 +1016,35 @@ theorem intRelationsTriangle_proven : IntRelationsTriangle := by
   intro x y
   simp only [BuiltinSeq.absExact_proven _] <;> omega
 
+/-- int-ops:floordiv-met-mod -/
+def IntOpsFloordivMetMod : Prop :=
+  ∀ (x : Int) (y : Int) (w0 : (y ≠ (0 : Int))),
+    Tharkun.Adapter.Agree (do (Prod.fst <$> MathInt.divmod x y)) (do (Prod.fst <$> MathInt.divmod (Tharkun.Adapter.intSub x (← (Prod.snd <$> MathInt.divmod x y))) y))
+
+theorem intOpsFloordivMetMod_proven : IntOpsFloordivMetMod := by
+  intro x y hy
+  obtain ⟨q, r, he, hq, _, _⟩ := (divmod_floor_proven x y).2 hy
+  obtain ⟨u, v, hu, heq, hp, hn⟩ := (divmod_floor_proven (x - r) y).2 hy
+  have same : u = q := by
+    by_cases h : 0 < y
+    · have := hp h
+      by_cases hlt : u < q
+      · have hb := Int.mul_le_mul_of_nonneg_right (show u + 1 ≤ q by omega) (by omega : 0 ≤ y)
+        rw [Int.add_mul, Int.one_mul] at hb
+        omega
+      · have hb := Int.mul_le_mul_of_nonneg_right (show q ≤ u by omega) (by omega : 0 ≤ y)
+        have eq : u * y = q * y := by omega
+        exact Int.eq_of_mul_eq_mul_right hy eq
+    · have := hn (by omega)
+      by_cases hlt : u < q
+      · have hb := Int.mul_le_mul_of_nonpos_right (show u + 1 ≤ q by omega) (by omega : y ≤ 0)
+        rw [Int.add_mul, Int.one_mul] at hb
+        omega
+      · have hb := Int.mul_le_mul_of_nonpos_right (show q ≤ u by omega) (by omega : y ≤ 0)
+        have eq : u * y = q * y := by omega
+        exact Int.eq_of_mul_eq_mul_right hy eq
+  refine Or.inl ⟨q, ?_, ?_⟩
+  · rw [he]; rfl
+  · simp only [he, Functor.map, Except.map, bind, Except.bind, intSub_eq, hu, same]
+
 end PyLean.Tharkun

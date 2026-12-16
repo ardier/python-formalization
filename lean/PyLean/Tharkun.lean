@@ -170,6 +170,11 @@ def entries : List Entry := [
     statement := "On the catalogue premises, (x // k) * k + x % k == x"
     source := "Tharkun catalogue int-ops:divmod-ident"
     status := .proven, prop := ``IntOpsDivmodIdent, thm := some ``intOpsDivmodIdent_proven },
+  { id := "tharkun-int-ops-floordiv-met-mod", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x // y == (x - x % y) // y"
+    source := "Tharkun catalogue int-ops:floordiv-met-mod"
+    status := .proven, prop := ``IntOpsFloordivMetMod, thm := some ``intOpsFloordivMetMod_proven },
   { id := "tharkun-int-ops-mod-lower-pos", pyFile := "Objects/longobject.c"
     pyFns := ["l_divmod"]
     statement := "On the catalogue premises, x % k >= 0"
