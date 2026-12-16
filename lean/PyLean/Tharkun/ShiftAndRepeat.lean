@@ -100,12 +100,12 @@ theorem intOpsShiftRoundtrip_proven : IntOpsShiftRoundtrip := by
 
 /-- iter-builtins:repeat-sum-empty -/
 def IterBuiltinsRepeatSumEmpty : Prop :=
-  ∀ (n : Int) (x : Int) (w0 : (n < (0 : Int))) (g0 : ssizeMin ≤ n ∧ n ≤ ssizeMax ∧ ((max 0 n + 1) / 2) * 2 ≤ ssizeMax / 8),
+  ∀ (n : Int) (x : Int) (w0 : (n < (0 : Int))) (g0 : ssizeMin ≤ n ∧ n ≤ ssizeMax),
     Tharkun.Adapter.Agree (do Tharkun.Adapter.intSum (← TypedSort.repeatStream x n).2) (pure ((0 : Int)) : Py _)
 
 theorem iterBuiltinsRepeatSumEmpty_proven : IterBuiltinsRepeatSumEmpty := by
   intro n x hn h
-  have ok : Itertools.InSsize n := ⟨h.1, h.2.1⟩
+  have ok : Itertools.InSsize n := h
   rw [TypedSort.repeatValues_proven, ite_eq_left ok]
   simp only [bind, Except.bind, intSum_eq, pure, Except.pure, List.sum_replicate_int]
   refine Or.inl ⟨_, rfl, ?_⟩
@@ -114,12 +114,12 @@ theorem iterBuiltinsRepeatSumEmpty_proven : IterBuiltinsRepeatSumEmpty := by
 
 /-- iter-builtins:repeat-sum-nonneg -/
 def IterBuiltinsRepeatSumNonneg : Prop :=
-  ∀ (n : Int) (x : Int) (w0 : (n ≥ (0 : Int))) (g0 : ssizeMin ≤ n ∧ n ≤ ssizeMax ∧ ((max 0 n + 1) / 2) * 2 ≤ ssizeMax / 8),
+  ∀ (n : Int) (x : Int) (w0 : (n ≥ (0 : Int))) (g0 : ssizeMin ≤ n ∧ n ≤ ssizeMax),
     Tharkun.Adapter.Agree (do Tharkun.Adapter.intSum (← TypedSort.repeatStream x n).2) (pure ((x * n)) : Py _)
 
 theorem iterBuiltinsRepeatSumNonneg_proven : IterBuiltinsRepeatSumNonneg := by
   intro n x hn h
-  have ok : Itertools.InSsize n := ⟨h.1, h.2.1⟩
+  have ok : Itertools.InSsize n := h
   rw [TypedSort.repeatValues_proven, ite_eq_left ok]
   simp only [bind, Except.bind, intSum_eq, pure, Except.pure, List.sum_replicate_int]
   refine Or.inl ⟨_, rfl, ?_⟩
@@ -128,12 +128,12 @@ theorem iterBuiltinsRepeatSumNonneg_proven : IterBuiltinsRepeatSumNonneg := by
 
 /-- iter-builtins:repeat-sum-zero -/
 def IterBuiltinsRepeatSumZero : Prop :=
-  ∀ (n : Int) (g0 : ssizeMin ≤ n ∧ n ≤ ssizeMax ∧ ((max 0 n + 1) / 2) * 2 ≤ ssizeMax / 8),
+  ∀ (n : Int) (g0 : ssizeMin ≤ n ∧ n ≤ ssizeMax),
     Tharkun.Adapter.Agree (do Tharkun.Adapter.intSum (← TypedSort.repeatStream (0 : Int) n).2) (pure ((0 : Int)) : Py _)
 
 theorem iterBuiltinsRepeatSumZero_proven : IterBuiltinsRepeatSumZero := by
   intro n h
-  have ok : Itertools.InSsize n := ⟨h.1, h.2.1⟩
+  have ok : Itertools.InSsize n := h
   rw [TypedSort.repeatValues_proven, ite_eq_left ok]
   simp only [bind, Except.bind, intSum_eq, pure, Except.pure, List.sum_replicate_int]
   refine Or.inl ⟨_, rfl, ?_⟩
