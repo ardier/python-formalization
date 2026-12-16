@@ -191,6 +191,46 @@ def entries : List Entry := [
     statement := "On the catalogue premises, min(max(x, y), y) == y"
     source := "Tharkun catalogue int-builtins:min-max-absorb"
     status := .proven, prop := ``IntBuiltinsMinMaxAbsorb, thm := some ``intBuiltinsMinMaxAbsorb_proven },
+  { id := "tharkun-int-builtins-min-neg", pyFile := "Python/bltinmodule.c"
+    pyFns := ["min", "max"]
+    statement := "On the catalogue premises, min(-x, -y) == -max(x, y)"
+    source := "Tharkun catalogue int-builtins:min-neg"
+    status := .proven, prop := ``IntBuiltinsMinNeg, thm := some ``intBuiltinsMinNeg_proven },
+  { id := "tharkun-int-builtins-min-plus-max", pyFile := "Python/bltinmodule.c"
+    pyFns := ["min", "max"]
+    statement := "On the catalogue premises, min(x, y) + max(x, y) == x + y"
+    source := "Tharkun catalogue int-builtins:min-plus-max"
+    status := .proven, prop := ``IntBuiltinsMinPlusMax, thm := some ``intBuiltinsMinPlusMax_proven },
+  { id := "tharkun-int-relations-cdiv-lower-bound", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, -(-a // b) * b >= a"
+    source := "Tharkun catalogue int-relations:cdiv-lower-bound"
+    status := .proven, prop := ``IntRelationsCdivLowerBound, thm := some ``intRelationsCdivLowerBound_proven },
+  { id := "tharkun-int-relations-max-absorb", pyFile := "Python/bltinmodule.c"
+    pyFns := ["max", "min"]
+    statement := "On the catalogue premises, max(a, min(a, b)) == a"
+    source := "Tharkun catalogue int-relations:max-absorb"
+    status := .proven, prop := ``IntRelationsMaxAbsorb, thm := some ``intRelationsMaxAbsorb_proven },
+  { id := "tharkun-int-relations-min-absorb", pyFile := "Python/bltinmodule.c"
+    pyFns := ["min", "max"]
+    statement := "On the catalogue premises, min(a, max(a, b)) == a"
+    source := "Tharkun catalogue int-relations:min-absorb"
+    status := .proven, prop := ``IntRelationsMinAbsorb, thm := some ``intRelationsMinAbsorb_proven },
+  { id := "tharkun-int-relations-min-down", pyFile := "Python/bltinmodule.c"
+    pyFns := ["min"]
+    statement := "On the catalogue premises, min(a, b) == a"
+    source := "Tharkun catalogue int-relations:min-down"
+    status := .proven, prop := ``IntRelationsMinDown, thm := some ``intRelationsMinDown_proven },
+  { id := "tharkun-int-relations-parity-complement", pyFile := "Objects/longobject.c"
+    pyFns := ["long_mul"]
+    statement := "On the catalogue premises, (x % 2) + ((x + 1) % 2) == 1"
+    source := "Tharkun catalogue int-relations:parity-complement"
+    status := .proven, prop := ``IntRelationsParityComplement, thm := some ``intRelationsParityComplement_proven },
+  { id := "tharkun-int-relations-parity-idempotent", pyFile := "Objects/longobject.c"
+    pyFns := ["long_mul"]
+    statement := "On the catalogue premises, (x % 2) * (x % 2) == x % 2"
+    source := "Tharkun catalogue int-relations:parity-idempotent"
+    status := .proven, prop := ``IntRelationsParityIdempotent, thm := some ``intRelationsParityIdempotent_proven },
   { id := "tharkun-strsearch-zfill-length", pyFile := "Objects/unicodeobject.c"
     pyFns := ["str.zfill"]
     statement := "On the catalogue premises, len(s.zfill(width)) == max(len(s), width)"

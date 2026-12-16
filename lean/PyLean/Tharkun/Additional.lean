@@ -423,4 +423,132 @@ theorem intBuiltinsMinMaxAbsorb_proven : IntBuiltinsMinMaxAbsorb := by
     Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
   split <;> omega
 
+/-- int-builtins:min-neg -/
+def IntBuiltinsMinNeg : Prop :=
+  ∀ (x : Int) (y : Int),
+    BuiltinCmp.scan false (-x) [(-y)] = (-(BuiltinCmp.maximum x y []))
+
+theorem intBuiltinsMinNeg_proven : IntBuiltinsMinNeg := by
+  intro x y
+  have h : BuiltinCmp.scan false (-x) [(-y)] = if x < y then -y else -x := by
+    simp [BuiltinCmp.scan, BuiltinCmp.better_eq]
+  rw [h, BuiltinCmp.extrema_proven.1]
+  split <;> omega
+
+/-- int-builtins:min-plus-max -/
+def IntBuiltinsMinPlusMax : Prop :=
+  ∀ (x : Int) (y : Int),
+    ((BuiltinCmp.scan false x [y]) + (BuiltinCmp.maximum x y [])) = (x + y)
+
+theorem intBuiltinsMinPlusMax_proven : IntBuiltinsMinPlusMax := by
+  intro x y
+  simp only [BuiltinCmp.maximum, BuiltinCmp.scan, BuiltinCmp.better_eq, Bool.false_eq_true,
+    ↓reduceIte, decide_eq_true_eq]
+  split <;> split <;> omega
+
+/-- int-relations:cdiv-lower-bound -/
+def IntRelationsCdivLowerBound : Prop :=
+  ∀ (a : Int) (b : Int) (w0 : (b > (0 : Int))),
+    Tharkun.Adapter.RelAgree (· ≥ ·) (do pure (Tharkun.Adapter.intMul (Tharkun.Adapter.intNeg (← (Prod.fst <$> MathInt.divmod (Tharkun.Adapter.intNeg a) b))) b)) (pure (a) : Py _)
+
+theorem intRelationsCdivLowerBound_proven : IntRelationsCdivLowerBound := by
+  intro a b h0
+  obtain ⟨q, r, he, hq, hp, hn⟩ := (MathInt.divmod_floor_proven (Tharkun.Adapter.intNeg a) b).2 (by omega)
+  rw [Tharkun.Adapter.intNeg_eq] at hq
+  left
+  refine ⟨Tharkun.Adapter.intMul (Tharkun.Adapter.intNeg q) b, a, ?_, rfl, ?_⟩
+  · rw [he]
+    simp only [Functor.map, Except.map, bind, Except.bind, pure, Except.pure]
+  · rw [Tharkun.Adapter.intMul_eq, Tharkun.Adapter.intNeg_eq]
+    have hr : 0 ≤ r := (hp (by omega)).1
+    have hqb : q * b = -a - r := by omega
+    have hval : (-q) * b = a + r := by
+      rw [Int.neg_mul, hqb]
+      omega
+    omega
+
+/-- int-relations:max-absorb -/
+def IntRelationsMaxAbsorb : Prop :=
+  ∀ (a : Int) (b : Int),
+    (BuiltinCmp.maximum a (BuiltinCmp.scan false a [b]) []) = a
+
+theorem intRelationsMaxAbsorb_proven : IntRelationsMaxAbsorb := by
+  intro a b
+  have hmin : BuiltinCmp.scan false a [b] = min a b := by
+    simp only [BuiltinCmp.scan, BuiltinCmp.better_eq, Bool.false_eq_true, ↓reduceIte, Int.min_def]
+    by_cases h : b < a
+    · rw [ite_eq_left (decide_eq_true_eq.mpr h), ite_eq_right (by omega)]
+    · rw [ite_eq_right (by simpa using h), ite_eq_left (by omega)]
+  rw [hmin, BuiltinCmp.extrema_proven.1 a (min a b)]
+  omega
+
+/-- int-relations:min-absorb -/
+def IntRelationsMinAbsorb : Prop :=
+  ∀ (a : Int) (b : Int),
+    BuiltinCmp.scan false a [(BuiltinCmp.maximum a b [])] = a
+
+theorem intRelationsMinAbsorb_proven : IntRelationsMinAbsorb := by
+  intro a b
+  simp only [BuiltinCmp.extrema_proven.1, BuiltinCmp.scan, BuiltinCmp.better_eq,
+    Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
+  split <;> omega
+
+/-- int-relations:min-down -/
+def IntRelationsMinDown : Prop :=
+  ∀ (a : Int) (b : Int) (w0 : (a ≤ b)),
+    BuiltinCmp.scan false a [b] = a
+
+theorem intRelationsMinDown_proven : IntRelationsMinDown := by
+  intro a b _w0
+  have h : BuiltinCmp.better false b a = false := by
+    rw [BuiltinCmp.better_eq]
+    simp [show ¬ b < a by omega]
+  simp [BuiltinCmp.scan, h]
+
+/-- int-relations:parity-complement -/
+def IntRelationsParityComplement : Prop :=
+  ∀ (x : Int),
+    Tharkun.Adapter.Agree (do pure (Tharkun.Adapter.intAdd (← (Prod.snd <$> MathInt.divmod x (2 : Int))) (← (Prod.snd <$> MathInt.divmod (Tharkun.Adapter.intAdd x (1 : Int)) (2 : Int))))) (pure ((1 : Int)) : Py _)
+
+theorem intRelationsParityComplement_proven : IntRelationsParityComplement := by
+  intro x
+  obtain ⟨q, r, he, hq, hp, hn⟩ := (MathInt.divmod_floor_proven x (2 : Int)).2 (by decide)
+  obtain ⟨q', r', he', hq', hp', hn'⟩ :=
+    (MathInt.divmod_floor_proven (Tharkun.Adapter.intAdd x (1 : Int)) (2 : Int)).2 (by decide)
+  left
+  refine ⟨(1 : Int), ?_, rfl⟩
+  rw [he, he']
+  simp only [Functor.map, Except.map, bind, Except.bind, pure, Except.pure, Tharkun.Adapter.intAdd_eq]
+  congr 1
+  have hq2 : q' * 2 + r' = x + 1 := by
+    rw [hq', Tharkun.Adapter.intAdd_eq]
+  have h1 : 0 ≤ r ∧ r < 2 := hp (by omega)
+  have h2 : 0 ≤ r' ∧ r' < 2 := hp' (by omega)
+  omega
+
+/-- int-relations:parity-idempotent -/
+def IntRelationsParityIdempotent : Prop :=
+  ∀ (x : Int),
+    Tharkun.Adapter.Agree (do pure (Tharkun.Adapter.intMul (← (Prod.snd <$> MathInt.divmod x (2 : Int))) (← (Prod.snd <$> MathInt.divmod x (2 : Int))))) (do (Prod.snd <$> MathInt.divmod x (2 : Int)))
+
+theorem intRelationsParityIdempotent_proven : IntRelationsParityIdempotent := by
+  intro x
+  obtain ⟨q, r, he, hq, hp, hn⟩ := (MathInt.divmod_floor_proven x (2 : Int)).2 (by omega)
+  have hr : 0 ≤ r ∧ r < 2 := hp (by omega)
+  have hcases : r = 0 ∨ r = 1 := by omega
+  left
+  rcases hcases with h0 | h1
+  · refine ⟨r, ?_, ?_⟩
+    · rw [he, h0]
+      simp only [Functor.map, Except.map, bind, Except.bind, pure, Except.pure, Adapter.intMul_eq]
+      simp
+    · rw [he, h0]
+      rfl
+  · refine ⟨r, ?_, ?_⟩
+    · rw [he, h1]
+      simp only [Functor.map, Except.map, bind, Except.bind, pure, Except.pure, Adapter.intMul_eq]
+      simp
+    · rw [he, h1]
+      rfl
+
 end PyLean.Tharkun
