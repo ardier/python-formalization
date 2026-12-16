@@ -4,6 +4,7 @@ import PyLean.Bltin.Rows.Ascii
 import PyLean.Bltin.Rows.Callable
 import PyLean.Bltin.Rows.DivmodImpl
 import PyLean.Bltin.Rows.FormatImpl
+import PyLean.Bltin.Rows.HasattrImpl
 import PyLean.Bltin.Rows.Hash
 import PyLean.Bltin.Rows.IdImpl
 import PyLean.Bltin.Rows.PowImpl
@@ -21,6 +22,7 @@ def entries : List Entry :=
   PyLean.Bltin.Callable.entries ++
   PyLean.Bltin.DivmodImpl.entries ++
   PyLean.Bltin.FormatImpl.entries ++
+  PyLean.Bltin.HasattrImpl.entries ++
   PyLean.Bltin.Hash.entries ++
   PyLean.Bltin.IdImpl.entries ++
   PyLean.Bltin.PowImpl.entries ++
@@ -32,6 +34,7 @@ def handler : Handler := fun fn j =>
   |>.orElse fun _ => PyLean.Bltin.Callable.handler fn j
   |>.orElse fun _ => PyLean.Bltin.DivmodImpl.handler fn j
   |>.orElse fun _ => PyLean.Bltin.FormatImpl.handler fn j
+  |>.orElse fun _ => PyLean.Bltin.HasattrImpl.handler fn j
   |>.orElse fun _ => PyLean.Bltin.Hash.handler fn j
   |>.orElse fun _ => PyLean.Bltin.IdImpl.handler fn j
   |>.orElse fun _ => PyLean.Bltin.PowImpl.handler fn j
