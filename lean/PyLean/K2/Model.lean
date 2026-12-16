@@ -96,6 +96,8 @@ structure Runtime where
   release : Release := {}
   site : Nat → Site := fun _ => {}
   callback : Nat → Tool := fun id => if id == 4 then .reader else .absent
+  /-- Tool ID of the trusted C reader at j. -/
+  reader : Nat := 4
   tracing : Bool := false
   refTracer : Bool := false
   stockAllocator : Bool := true
@@ -200,16 +202,16 @@ def run (r : Runtime) (e : Env) (s : St) : Run :=
     | .ok () s' =>
       close r old s' [.publish e.oparg] (dispatch r s' e.oparg)
 
-/-- Python/instrumentation.c:978-992,1416-1453. The trusted i callback
-returns immortal None. Tracing is restored, DECREF of None is inert, and
+/-- Python/instrumentation.c:978-992,1416-1453. The trusted i callback,
+registered as tool `checker`, returns immortal None. Tracing is restored, DECREF of None is inert, and
 there is no DISABLE. The remaining tool numbers come from the dispatcher's
 *saved* mask, even if a higher tool changed the live mask. Stop before any
 further call. With no remaining call, DECREF the boxed exact-int offset
 before resuming the saved opcode (generated_cases.c.h:7117-7123).
 The input state is normalized to this_instr, the PC restored by that code. -/
-def fromReader (r : Runtime) (e : Env) (s : St) (saved : Nat)
+def fromReader (r : Runtime) (e : Env) (s : St) (checker saved : Nat)
     (offsetOther : Option Nat) : Run :=
-  let live := (tools saved).find? fun id => id < 4 && r.callback id != .absent
+  let live := (tools saved).find? fun id => id < checker && r.callback id != .absent
   match live with
   | some id => ⟨s, [.vector id], .outside "remaining tool"⟩
   | none =>

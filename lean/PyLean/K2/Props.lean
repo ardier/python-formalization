@@ -18,8 +18,8 @@ structure Direct (r : Runtime) (e : Env) (regs : Regs) (old : Val) : Prop where
   allocator : r.stockAllocator = true
   tracer : r.refTracer = false
   wrapper : (r.site (regs.next + 1)).outer = .INSTRUMENTED_INSTRUCTION
-  mask : (r.site (regs.next + 1)).mask = 16
-  first : r.callback 4 = .reader
+  top : ∃ rest, tools (r.site (regs.next + 1)).mask = r.reader :: rest
+  first : r.callback r.reader = .reader
   enabled : r.tracing = false
   box : r.boxOK = true
   room : regs.rt.cRecursionReached = false
@@ -40,18 +40,19 @@ def atRead (regs : Regs) (slot : Nat) (v : Val) (rest : List Val) : St :=
                         fast := regs.frame.fast.setIfInBounds slot v } }
     stack := rest }
 
-def path (i slot : Nat) (old : Val) (other : Option Nat) : List Event :=
+def path (reader i slot : Nat) (old : Val) (other : Option Nat) : List Event :=
   [.publish slot] ++ released old other ++
-    [.dispatch (i+1), .box (2*(i+1)), .vector 4, .load slot]
+    [.dispatch (i+1), .box (2*(i+1)), .vector reader, .load slot]
 
 /-- L1'. The first call is to the reader, no Python is entered, and the
 value read is the argument on the stack, for *every* incoming value.
+Lower tools in the j mask (even Python ones) only run after R.
 Use .ref a for opaque object identity even if the object is an int. Equality
 of the fork's unboxed numeric immediates alone asserts only value equality. -/
 def L1 : Prop :=
   ∀ r e regs old, Direct r e regs old → ∀ v rest,
     run r e ⟨regs, v :: rest⟩ =
-      ⟨atRead regs e.oparg v rest, path regs.next e.oparg old r.release.other, .read v⟩
+      ⟨atRead regs e.oparg v rest, path r.reader regs.next e.oparg old r.release.other, .read v⟩
 
 private theorem close_leaf {r e regs old} (h : Direct r e regs old)
     (s : St) (es : List Event) (k : List Event → Run) :
@@ -63,7 +64,9 @@ private theorem close_leaf {r e regs old} (h : Direct r e regs old)
   | some n =>
     cases n <;> simp [close, released, hc, h.tracer, h.allocator]
 
-private theorem tools_reader : tools 16 = [4] := by decide
+/-- The planned K2 layout satisfies `top`: reader 5 leads the j mask even
+with a Python tool 3 enabled there. -/
+example : tools 40 = [5, 3] := by decide
 
 private theorem store_move (e : Env) (regs : Regs) (v : Val) (rest : List Val) :
     execOp e .STORE_FAST (beginInstr .STORE_FAST ⟨regs, v :: rest⟩) =
@@ -72,6 +75,7 @@ private theorem store_move (e : Env) (regs : Regs) (v : Val) (rest : List Val) :
 
 theorem l1_proven : L1 := by
   intro r e regs old h v rest
+  obtain ⟨later, top⟩ := h.top
   have bounds : e.oparg < regs.frame.fast.size :=
     (Array.getElem?_eq_some_iff.mp h.valid).choose
   simp only [run, h.store, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
@@ -79,12 +83,12 @@ theorem l1_proven : L1 := by
   have pc : Uop.instrSize .STORE_FAST = 1 := by decide
   have next : Uop.instrSize .INSTRUMENTED_INSTRUCTION = 1 := by decide
   simp [dispatch, beginInstr, withLocal, pc, next, h.wrapper, h.enabled, h.tracer,
-    h.allocator, h.box, h.mask, tools_reader, callTools, h.first, h.room,
+    h.allocator, h.box, top, callTools, h.first, h.room,
     bounds, atRead, path]
 
-private theorem quiet_path (i slot : Nat) (old : Val) (other : Option Nat) :
-    Event.detach ∉ path i slot old other ∧
-    ∀ site, Event.python site ∉ path i slot old other := by
+private theorem quiet_path (reader i slot : Nat) (old : Val) (other : Option Nat) :
+    Event.detach ∉ path reader i slot old other ∧
+    ∀ site, Event.python site ∉ path reader i slot old other := by
   unfold path released
   split <;> simp
 
@@ -119,30 +123,32 @@ def L2 : Prop :=
 theorem l2_proven : L2 := by
   intro r e regs old h v rest
   simp only [l1_proven r e regs old h v rest]
-  obtain ⟨held, quiet⟩ := quiet_path regs.next e.oparg old r.release.other
+  obtain ⟨held, quiet⟩ := quiet_path r.reader regs.next e.oparg old r.release.other
   refine ⟨trivial, quiet, held, fun who ts => ⟨fun sched => owns sched held, ?_⟩⟩
   intro eq
   rw [eq]
   exact uninterrupted _ _
 
-/-- Checking the live mask alone at i is insufficient. If no lower ID has
-a callback, *every* saved mask gives the same delivery, preceded only by
-the release of the boxed i offset. No assumption on that offset's count. -/
+/-- Checking the live mask alone at i is insufficient. If no ID below the
+checker's has a callback, *every* saved mask gives the same delivery,
+preceded only by the release of the boxed i offset. No assumption on that
+offset's count. The checker need not be the reader: with checker 0 the
+premise on lower IDs is vacuous. -/
 def FromReader : Prop :=
-  ∀ r e regs old, Direct r e regs old →
-    (∀ id, id < 4 → r.callback id = .absent) →
+  ∀ r e regs old, Direct r e regs old → ∀ checker,
+    (∀ id, id < checker → r.callback id = .absent) →
     ∀ v rest saved offsetOther,
-      fromReader r e ⟨regs, v :: rest⟩ saved offsetOther =
+      fromReader r e ⟨regs, v :: rest⟩ checker saved offsetOther =
         ⟨atRead regs e.oparg v rest,
          released (.int (2 * regs.next)) offsetOther ++
-           path regs.next e.oparg old r.release.other, .read v⟩
+           path r.reader regs.next e.oparg old r.release.other, .read v⟩
 
 theorem fromReader_proven : FromReader := by
-  intro r e regs old h lower v rest saved offsetOther
-  have skip : (fun id => decide (id < 4) && r.callback id != .absent) =
+  intro r e regs old h checker lower v rest saved offsetOther
+  have skip : (fun id => decide (id < checker) && r.callback id != .absent) =
       (fun _ => false) := by
     funext id
-    by_cases small : id < 4
+    by_cases small : id < checker
     · simp [small, lower id small]
     · simp [small]
   have absent (ids : List Nat) : ids.find? (fun _ => false) = none := by

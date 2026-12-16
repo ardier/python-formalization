@@ -11,7 +11,7 @@ def entries : List Entry := [
     pyFns := ["STORE_FAST", "PyStackRef_XCLOSE", "long_dealloc", "INSTRUMENTED_INSTRUCTION",
       "_Py_call_instrumentation_instruction", "most_significant_bit", "call_one_instrument",
       "cfunction_vectorcall_FASTCALL"]
-    statement := "For an empty or exact-int local, direct monitored fall-through to the sole native reader with successful boxing and stack space moves the reference and reaches its load without Python."
+    statement := "For an empty or exact-int local, direct monitored fall-through to a native reader that leads the j tool mask, with successful boxing and stack space, moves the reference and reaches its load without Python."
     source := "v3.14.4 generated_cases.c.h:11230-11252,7099-7123, instrumentation.c:1404-1454,972-992, methodobject.c:425-452"
     status := .proven, prop := ``L1, thm := some ``l1_proven },
   { id := "k2-fast-gil-3144", pyFile := "Python/ceval_gil.c"
@@ -21,7 +21,7 @@ def entries : List Entry := [
     status := .proven, prop := ``L2, thm := some ``l2_proven },
   { id := "k2-fast-saved-mask-3144", pyFile := "Python/instrumentation.c"
     pyFns := ["_Py_call_instrumentation_instruction", "call_one_instrument"]
-    statement := "After the native pre-store reader returns None, no lower registered instruction callback suffices for delivery even with a stale saved mask."
+    statement := "After a native i checker returns None, no registered instruction callback below its ID suffices for delivery even with a stale saved mask."
     source := "v3.14.4 instrumentation.c:972-992,1416-1453, generated_cases.c.h:7117-7123"
     status := .proven, prop := ``FromReader, thm := some ``fromReader_proven },
   { id := "k2-fast-last-release-3144", pyFile := "Python/generated_cases.c.h"
