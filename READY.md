@@ -9,13 +9,13 @@ Branch `tharkun/contrib-bltinmodule` of the fork, from upstream main 2841f99f. N
 
 | row | Lean (mirror) | property / theorem | mirror | property | proven | difftest | tsv |
 |---|---|---|---|---|---|---|---|
-| builtin_ord (2233-2271) | `Bltin/Ord.lean` `builtinOrd` | `OrdValue`, `OrdChrInverse` | yes | yes | yes | STATUS_DIFF | modelled |
-| builtin_chr (790-811) | `Bltin/Ord.lean` `builtinChr` (over `asLongAndOverflow`, `fromOrdinal`, `unicodeCharChecked`) | `ChrValue`, `OrdChrInverse` | yes | yes | yes | STATUS_DIFF | modelled |
-| builtin_abs (368-372) | `Bltin/Obj.lean` `builtinAbs` = `PyNumber_Absolute` (TypeObj `pyNumberAbsolute`) | `AbsValue` | yes | yes | yes | STATUS_DIFF | modelled |
-| builtin_len (1998-2009) | `Bltin/Obj.lean` `builtinLen` (TypeObj `pyObjectSize`, `PyLong_FromSsize_t`) | `LenValue` | yes | yes | yes | STATUS_DIFF | modelled |
-| min_max (2045-2161) | `Bltin/MinMax.lean` `minMax`, `parseMinMaxKw`, `minMaxStep`, `minMaxArgs`, `minMaxIter` | `MinMaxFirstExtreme`, `MinMaxEdges` | yes | yes | yes | STATUS_DIFF | modelled |
-| builtin_min (2165-2168) | `builtinMin` | same | yes | yes | yes | STATUS_DIFF | modelled |
-| builtin_max (2182-2185) | `builtinMax` | same | yes | yes | yes | STATUS_DIFF | modelled |
+| builtin_ord (2233-2271) | `Bltin/Ord.lean` `builtinOrd` | `OrdValue`, `OrdChrInverse` | yes | yes | yes | yes | modelled |
+| builtin_chr (790-811) | `Bltin/Ord.lean` `builtinChr` (over `asLongAndOverflow`, `fromOrdinal`, `unicodeCharChecked`) | `ChrValue`, `OrdChrInverse` | yes | yes | yes | yes | modelled |
+| builtin_abs (368-372) | `Bltin/Obj.lean` `builtinAbs` = `PyNumber_Absolute` (TypeObj `pyNumberAbsolute`) | `AbsValue` | yes | yes | yes | yes | modelled |
+| builtin_len (1998-2009) | `Bltin/Obj.lean` `builtinLen` (TypeObj `pyObjectSize`, `PyLong_FromSsize_t`) | `LenValue` | yes | yes | yes | yes | modelled |
+| min_max (2045-2161) | `Bltin/MinMax.lean` `minMax`, `parseMinMaxKw`, `minMaxStep`, `minMaxArgs`, `minMaxIter` | `MinMaxFirstExtreme`, `MinMaxEdges` | yes | yes | yes | yes | modelled |
+| builtin_min (2165-2168) | `builtinMin` | same | yes | yes | yes | yes | modelled |
+| builtin_max (2182-2185) | `builtinMax` | same | yes | yes | yes | yes | modelled |
 | builtin_sorted (2745-2773) | not this round | | | | | | todo |
 | filter/map/zip `_dealloc`, `_traverse` (6 rows) | | | | | | | excluded (`no-behaviour:`, the AGENTS.md GC/dealloc policy) |
 
@@ -39,7 +39,12 @@ What each mirror covers, and where the C code's failure paths are:
   `MinMaxEdges` (empty, default, `iter()` failure) and the difftest, not yet a first-extreme theorem.
 
 Numbers (all inside `bern-run`, CPython 3.15.2 in bubblewrap): see NUMBERS in the lane folder.
-STATUS_NUMBERS
+- `lake build`: 4688 jobs, OK; `lake env lean Audit.lean`: `6037 properties: 5236 proven, 703 refuted, 98 open, 0 failing`
+  (7 new, all proven; 6038/5237 with the dry-run row).
+- `difftest/bltin_diff.py --cases 50000`, seeds 1, 2, 3: `python 3.15.2: 50000/50000 agree` each (seed 1: chr 12657,
+  ord 12338, minmax 10015, len/abs scenarios 14990). len/abs run as TypeObj scenarios (`fn: scenario`) through the
+  interpreter's `abs`/`len`, which `callBuiltin_abs`/`callBuiltin_len` prove equal to `builtinAbs`/`builtinLen`.
+- `scripts/check_coverage.py`: rc 0; `coverage/registry.tsv` re-exported (+7 rows).
 
 ## Tharkun receipts: import or keep
 
@@ -57,7 +62,7 @@ Any swap means regenerating N/adapter.json and N/statements.golden.
 
 ## Rest of Python/bltinmodule.c (estimate)
 
-70 rows: 1 modelled before (`builtin___import___impl`), 7 here, 6 excluded here, 56 todo. The order and
+70 rows: 1 modelled before (`builtin___import___impl`), 7 here, 1 by the dry run (`builtin_callable`), 6 excluded here, 55 todo. The order and
 tiers are in `tools/qwen-pf/queue.tsv` (Qwen's queue):
 - tier 1-2 (16 rows: callable, repr, ascii, hash, id, format, divmod, pow, getattr/hasattr/setattr/delattr,
   iter, next, isinstance, issubclass): one call into a TypeObj model each; ~0.5-1 h per row by hand.
@@ -80,4 +85,12 @@ tiers are in `tools/qwen-pf/queue.tsv` (Qwen's queue):
   registry export, `check_coverage.py`, commit. Any failure restores the tree.
 - `run.sh`: the loop Qwen runs in (bwrap: packet read-write, built library, toolchain and CPython read-only).
 - `queue.tsv`: 61 rows in 10 tiers, small and self-contained first.
-- Dry run: STATUS_DRY
+- Dry run (16 Dec 18:1x): `builtin_callable`, packet written by hand in the model's place
+  (`.scratch/qwen-pf/dry-callable`), `CPUS=64-71 tools/qwen-pf/accept.sh builtin_callable <packet>`:
+  `ACCEPT builtin_callable 7a3d30d8` in 2 min 54 s (static checks passed; Audit 6038 properties, 0 failing;
+  50000/50000 and 20000/20000 agree, 50000 cases of builtin_callable; tsv row modelled; check_coverage rc 0).
+  The commit is separate and can be dropped from the first PR. Negative checks: a packet with `sorry` is rejected
+  by the static check, one with a broken proof by `lake build`; both leave `git status` clean.
+- Not checked: `run.sh` itself (it starts Qwen; the manager runs it). The acceptance trusts the model's
+  `row_diff.py` to test the row honestly (>= 10,000 cases of its fn is the only floor): the independent review
+  must read it.
