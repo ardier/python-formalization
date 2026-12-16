@@ -151,6 +151,26 @@ def entries : List Entry := [
     statement := "On the catalogue premises, max(-x, x) == abs(x)"
     source := "Tharkun catalogue int-builtins:abs-max-neg"
     status := .proven, prop := ``IntBuiltinsAbsMaxNeg, thm := some ``intBuiltinsAbsMaxNeg_proven },
+  { id := "tharkun-int-builtins-abs-min-neg", pyFile := "Python/bltinmodule.c"
+    pyFns := ["min", "abs"]
+    statement := "On the catalogue premises, min(-x, x) == -abs(x)"
+    source := "Tharkun catalogue int-builtins:abs-min-neg"
+    status := .proven, prop := ``IntBuiltinsAbsMinNeg, thm := some ``intBuiltinsAbsMinNeg_proven },
+  { id := "tharkun-int-builtins-abs-square", pyFile := "Python/bltinmodule.c"
+    pyFns := ["abs"]
+    statement := "On the catalogue premises, abs(x) * abs(x) == x * x"
+    source := "Tharkun catalogue int-builtins:abs-square"
+    status := .proven, prop := ``IntBuiltinsAbsSquare, thm := some ``intBuiltinsAbsSquare_proven },
+  { id := "tharkun-int-builtins-max-assoc-absorb", pyFile := "Python/bltinmodule.c"
+    pyFns := ["max"]
+    statement := "On the catalogue premises, max(max(x, y), x) == max(x, y)"
+    source := "Tharkun catalogue int-builtins:max-assoc-absorb"
+    status := .proven, prop := ``IntBuiltinsMaxAssocAbsorb, thm := some ``intBuiltinsMaxAssocAbsorb_proven },
+  { id := "tharkun-int-builtins-max-min-absorb", pyFile := "Python/bltinmodule.c"
+    pyFns := ["max", "min"]
+    statement := "On the catalogue premises, max(min(x, y), y) == y"
+    source := "Tharkun catalogue int-builtins:max-min-absorb"
+    status := .proven, prop := ``IntBuiltinsMaxMinAbsorb, thm := some ``intBuiltinsMaxMinAbsorb_proven },
   { id := "tharkun-strsearch-zfill-length", pyFile := "Objects/unicodeobject.c"
     pyFns := ["str.zfill"]
     statement := "On the catalogue premises, len(s.zfill(width)) == max(len(s), width)"

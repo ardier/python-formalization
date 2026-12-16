@@ -318,4 +318,56 @@ theorem intBuiltinsAbsMaxNeg_proven : IntBuiltinsAbsMaxNeg := by
   rw [BuiltinCmp.extrema_proven.1, BuiltinSeq.absExact_proven]
   omega
 
+/-- int-builtins:abs-min-neg -/
+def IntBuiltinsAbsMinNeg : Prop :=
+  ∀ (x : Int),
+    BuiltinCmp.scan false (-x) [x] = (-(BuiltinSeq.builtinAbs x))
+
+theorem intBuiltinsAbsMinNeg_proven : IntBuiltinsAbsMinNeg := by
+  intro x
+  rw [BuiltinSeq.absExact_proven]
+  simp only [BuiltinCmp.scan, BuiltinCmp.better_eq, Bool.false_eq_true, ↓reduceIte]
+  split
+  · rename_i h
+    rw [decide_eq_true_eq] at h
+    exact Int.eq_neg_natAbs_of_nonpos (by omega)
+  · rename_i h
+    rw [decide_eq_true_eq] at h
+    rw [Int.natAbs_of_nonneg (by omega)]
+
+/-- int-builtins:abs-square -/
+def IntBuiltinsAbsSquare : Prop :=
+  ∀ (x : Int),
+    ((BuiltinSeq.builtinAbs x) * (BuiltinSeq.builtinAbs x)) = (x * x)
+
+theorem intBuiltinsAbsSquare_proven : IntBuiltinsAbsSquare := by
+  intro x
+  rw [PyLean.BuiltinSeq.absExact_proven, Int.natAbs_mul_self']
+
+/-- int-builtins:max-assoc-absorb -/
+def IntBuiltinsMaxAssocAbsorb : Prop :=
+  ∀ (x : Int) (y : Int),
+    (BuiltinCmp.maximum (BuiltinCmp.maximum x y []) x []) = (BuiltinCmp.maximum x y [])
+
+theorem intBuiltinsMaxAssocAbsorb_proven : IntBuiltinsMaxAssocAbsorb := by
+  intro x y
+  rw [BuiltinCmp.extrema_proven.1, BuiltinCmp.extrema_proven.1]
+  omega
+
+/-- int-builtins:max-min-absorb -/
+def IntBuiltinsMaxMinAbsorb : Prop :=
+  ∀ (x : Int) (y : Int),
+    (BuiltinCmp.maximum (BuiltinCmp.scan false x [y]) y []) = y
+
+theorem intBuiltinsMaxMinAbsorb_proven : IntBuiltinsMaxMinAbsorb := by
+  intro x y
+  have h1 : BuiltinCmp.scan false x [y] = if y < x then y else x := by
+    simp [BuiltinCmp.scan, BuiltinCmp.better_eq]
+  rw [h1]
+  have h2 : BuiltinCmp.maximum (if y < x then y else x) y [] =
+      if (if y < x then y else x) < y then y else (if y < x then y else x) := by
+    simp [BuiltinCmp.maximum, BuiltinCmp.scan, BuiltinCmp.better_eq]
+  rw [h2]
+  split <;> split <;> omega
+
 end PyLean.Tharkun
