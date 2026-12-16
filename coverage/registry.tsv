@@ -6031,6 +6031,7 @@ warn-record-captures	proven	Lib/_py_warnings.py	_showwarnmsg,_showwarnmsg_impl,_
 bltin-ascii-value	proven	Python/bltinmodule.c	builtin_ascii
 bltin-callable-value	proven	Python/bltinmodule.c	builtin_callable
 bltin-hash-value	proven	Python/bltinmodule.c	builtin_hash
+bltin-id-impl-value	proven	Python/bltinmodule.c	builtin_id_impl
 bltin-repr-value	proven	Python/bltinmodule.c	builtin_repr
 bltin-ord-value	proven	Python/bltinmodule.c	builtin_ord
 bltin-chr-value	proven	Python/bltinmodule.c	builtin_chr
