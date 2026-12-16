@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.Coll.CounterTotal
 import PyLean.Tharkun.IntegerValues
 import PyLean.BytesObj.Bytes.Specs
 import PyLean.BytesObj.Bytes.Ctype
@@ -73,4 +74,43 @@ open LongObj
 pair of values. LongRichcompareExact also covers shared identities. -/
 def richCmp (op : RichOp) (x y : Int) : Bool :=
   longRichcompare (.int 0 (.ofInt x)) (.int 1 (.ofInt y)) op == .bool true
+end PyLean.Tharkun.Adapter
+
+namespace PyLean.Tharkun.Adapter
+open CoreLibs.Operator
+
+/-- Only the two bool singletons. No user truth slot can run. -/
+def singleton (b : Bool) : TruthObj := if b then .tru else .fals
+
+def boolNot (b : Bool) : Bool := notOp (singleton b) == .ok true
+
+def choose {α : Type} (b : Bool) (x y : α) : α :=
+  if isTrue (singleton b) == .ok true then x else y
+
+theorem boolNot_eq (b : Bool) : boolNot b = !b := by cases b <;> rfl
+theorem choose_eq {α : Type} (b : Bool) (x y : α) :
+    choose b x y = if b then x else y := by cases b <;> rfl
+
+/-- bool inherits the integer comparison slot. -/
+def boolEq (a b : Bool) : Bool := richCmp .eq (if a then 1 else 0) (if b then 1 else 0)
+
+/-- The integer path of long_pow. The translator proves a nonnegative exponent. -/
+def intPow (x : Int) (n : Nat) := LongObj.powLoop x (MathInt.digitsOf n) none
+
+theorem intPow_eq (x : Int) (n : Nat) : intPow x n = x ^ n := by
+  have h := LongObj.powExact_proven x n (by omega)
+  simpa [LongObj.longPowNone, intPow] using h
+
+end PyLean.Tharkun.Adapter
+
+namespace PyLean.Tharkun.Adapter
+open CoreLibs.Coll
+
+/-- No partial sum on exact integer inputs can take the floating-point branch. -/
+def intSum (xs : List Int) : Py Int :=
+  sumP intNum SKind.int id (fun _ _ _ => .error .modelFuel) 0 xs none
+
+theorem intSum_eq (xs : List Int) : intSum xs = .ok xs.sum := by
+  simp [intSum, sumP_int]
+
 end PyLean.Tharkun.Adapter

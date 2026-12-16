@@ -1,3 +1,6 @@
+import PyLean.Tharkun.BitSums
+import PyLean.Tharkun.Decisions
+import PyLean.Tharkun.IntegerResults
 import PyLean.Registry
 import PyLean.Tharkun.Additional
 import PyLean.Tharkun.SearchAndExtrema
@@ -36,6 +39,351 @@ open PyLean.Registry
 set_option maxRecDepth 8192
 
 def entries : List Entry := [
+  { id := "tharkun-int-ops-and-plus-or", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x & y) + (x | y) == x + y"
+    source := "Tharkun catalogue int-ops:and-plus-or"
+    status := .proven, prop := ``IntOpsAndPlusOr, thm := some ``intOpsAndPlusOr_proven },
+  { id := "tharkun-int-ops-and-plus-xor", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x & y) + (x ^ y) == x | y"
+    source := "Tharkun catalogue int-ops:and-plus-xor"
+    status := .proven, prop := ``IntOpsAndPlusXor, thm := some ``intOpsAndPlusXor_proven },
+  { id := "tharkun-int-bounds-and-subsume-ge", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((v >= i) and (v >= j)) == (v >= i)"
+    source := "Tharkun catalogue int-bounds:and-subsume-ge"
+    status := .proven, prop := ``IntBoundsAndSubsumeGe, thm := some ``intBoundsAndSubsumeGe_proven },
+  { id := "tharkun-int-bounds-and-subsume-gt", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((v > i) and (v > j)) == (v > i)"
+    source := "Tharkun catalogue int-bounds:and-subsume-gt"
+    status := .proven, prop := ``IntBoundsAndSubsumeGt, thm := some ``intBoundsAndSubsumeGt_proven },
+  { id := "tharkun-int-bounds-and-subsume-le", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((v <= i) and (v <= j)) == (v <= i)"
+    source := "Tharkun catalogue int-bounds:and-subsume-le"
+    status := .proven, prop := ``IntBoundsAndSubsumeLe, thm := some ``intBoundsAndSubsumeLe_proven },
+  { id := "tharkun-int-bounds-and-subsume-lt", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((v < i) and (v < j)) == (v < i)"
+    source := "Tharkun catalogue int-bounds:and-subsume-lt"
+    status := .proven, prop := ``IntBoundsAndSubsumeLt, thm := some ``intBoundsAndSubsumeLt_proven },
+  { id := "tharkun-int-bounds-pow2-lower", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, 2 ** k >= 1"
+    source := "Tharkun catalogue int-bounds:pow2-lower"
+    status := .proven, prop := ``IntBoundsPow2Lower, thm := some ``intBoundsPow2Lower_proven },
+  { id := "tharkun-int-bounds-pow4-nonneg", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, x ** 4 >= 0"
+    source := "Tharkun catalogue int-bounds:pow4-nonneg"
+    status := .proven, prop := ``IntBoundsPow4Nonneg, thm := some ``intBoundsPow4Nonneg_proven },
+  { id := "tharkun-int-bounds-pow6-nonneg", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, x ** 6 >= 0"
+    source := "Tharkun catalogue int-bounds:pow6-nonneg"
+    status := .proven, prop := ``IntBoundsPow6Nonneg, thm := some ``intBoundsPow6Nonneg_proven },
+  { id := "tharkun-int-builtins-int-pow-0", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, x ** 0 == 1"
+    source := "Tharkun catalogue int-builtins:int-pow-0"
+    status := .proven, prop := ``IntBuiltinsIntPow0, thm := some ``intBuiltinsIntPow0_proven },
+  { id := "tharkun-int-builtins-int-pow-1", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, x ** 1 == x"
+    source := "Tharkun catalogue int-builtins:int-pow-1"
+    status := .proven, prop := ``IntBuiltinsIntPow1, thm := some ``intBuiltinsIntPow1_proven },
+  { id := "tharkun-int-builtins-int-pow-2", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, x ** 2 == x * x"
+    source := "Tharkun catalogue int-builtins:int-pow-2"
+    status := .proven, prop := ``IntBuiltinsIntPow2, thm := some ``intBuiltinsIntPow2_proven },
+  { id := "tharkun-int-builtins-int-pow-3", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, x ** 3 == x * x * x"
+    source := "Tharkun catalogue int-builtins:int-pow-3"
+    status := .proven, prop := ``IntBuiltinsIntPow3, thm := some ``intBuiltinsIntPow3_proven },
+  { id := "tharkun-int-builtins-max-bnot", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, max(~x, ~y) == ~min(x, y)"
+    source := "Tharkun catalogue int-builtins:max-bnot"
+    status := .proven, prop := ``IntBuiltinsMaxBnot, thm := some ``intBuiltinsMaxBnot_proven },
+  { id := "tharkun-int-builtins-min-bnot", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, min(~x, ~y) == ~max(x, y)"
+    source := "Tharkun catalogue int-builtins:min-bnot"
+    status := .proven, prop := ``IntBuiltinsMinBnot, thm := some ``intBuiltinsMinBnot_proven },
+  { id := "tharkun-int-builtins-pow-diff-square", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, (x - y) * (x + y) == x ** 2 - y ** 2"
+    source := "Tharkun catalogue int-builtins:pow-diff-square"
+    status := .proven, prop := ``IntBuiltinsPowDiffSquare, thm := some ``intBuiltinsPowDiffSquare_proven },
+  { id := "tharkun-int-builtins-pow-neg-even", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, (-x) ** 2 == x ** 2"
+    source := "Tharkun catalogue int-builtins:pow-neg-even"
+    status := .proven, prop := ``IntBuiltinsPowNegEven, thm := some ``intBuiltinsPowNegEven_proven },
+  { id := "tharkun-int-builtins-pow-neg-odd", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, (-x) ** 3 == -(x ** 3)"
+    source := "Tharkun catalogue int-builtins:pow-neg-odd"
+    status := .proven, prop := ``IntBuiltinsPowNegOdd, thm := some ``intBuiltinsPowNegOdd_proven },
+  { id := "tharkun-int-ops-add-minus-band", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x + y) - (x & y) == x | y"
+    source := "Tharkun catalogue int-ops:add-minus-band"
+    status := .proven, prop := ``IntOpsAddMinusBand, thm := some ``intOpsAddMinusBand_proven },
+  { id := "tharkun-int-ops-add-minus-bor", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x + y) - (x | y) == x & y"
+    source := "Tharkun catalogue int-ops:add-minus-bor"
+    status := .proven, prop := ``IntOpsAddMinusBor, thm := some ``intOpsAddMinusBor_proven },
+  { id := "tharkun-int-ops-band-mask-seven", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x & 7 == x % 8"
+    source := "Tharkun catalogue int-ops:band-mask-seven"
+    status := .proven, prop := ``IntOpsBandMaskSeven, thm := some ``intOpsBandMaskSeven_proven },
+  { id := "tharkun-int-ops-band-mask-three", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x & 3 == x % 4"
+    source := "Tharkun catalogue int-ops:band-mask-three"
+    status := .proven, prop := ``IntOpsBandMaskThree, thm := some ``intOpsBandMaskThree_proven },
+  { id := "tharkun-int-ops-band-minus-bor", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x & y) - (x | y) == -(x ^ y)"
+    source := "Tharkun catalogue int-ops:band-minus-bor"
+    status := .proven, prop := ``IntOpsBandMinusBor, thm := some ``intOpsBandMinusBor_proven },
+  { id := "tharkun-int-ops-band-one-mod-two", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x & 1) == x % 2"
+    source := "Tharkun catalogue int-ops:band-one-mod-two"
+    status := .proven, prop := ``IntOpsBandOneModTwo, thm := some ``intOpsBandOneModTwo_proven },
+  { id := "tharkun-int-ops-bor-minus-add", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x | y) - (x + y) == -(x & y)"
+    source := "Tharkun catalogue int-ops:bor-minus-add"
+    status := .proven, prop := ``IntOpsBorMinusAdd, thm := some ``intOpsBorMinusAdd_proven },
+  { id := "tharkun-int-ops-bor-minus-xor", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x | y) - (x ^ y) == x & y"
+    source := "Tharkun catalogue int-ops:bor-minus-xor"
+    status := .proven, prop := ``IntOpsBorMinusXor, thm := some ``intOpsBorMinusXor_proven },
+  { id := "tharkun-int-ops-or-minus-and", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x | y) - (x & y) == x ^ y"
+    source := "Tharkun catalogue int-ops:or-minus-and"
+    status := .proven, prop := ``IntOpsOrMinusAnd, thm := some ``intOpsOrMinusAnd_proven },
+  { id := "tharkun-int-ops-pow-mul", pyFile := "Objects/longobject.c"
+    pyFns := ["long_pow"]
+    statement := "On the catalogue premises, (x * y) ** 2 == (x ** 2) * (y ** 2)"
+    source := "Tharkun catalogue int-ops:pow-mul"
+    status := .proven, prop := ``IntOpsPowMul, thm := some ``intOpsPowMul_proven },
+  { id := "tharkun-int-ops-select-add", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((a + k) if c else (b + k)) == (a if c else b) + k"
+    source := "Tharkun catalogue int-ops:select-add"
+    status := .proven, prop := ``IntOpsSelectAdd, thm := some ``intOpsSelectAdd_proven },
+  { id := "tharkun-int-ops-select-false", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a if False else b) == b"
+    source := "Tharkun catalogue int-ops:select-false"
+    status := .proven, prop := ``IntOpsSelectFalse, thm := some ``intOpsSelectFalse_proven },
+  { id := "tharkun-int-ops-select-max", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (b if a < b else a) == max(a, b)"
+    source := "Tharkun catalogue int-ops:select-max"
+    status := .proven, prop := ``IntOpsSelectMax, thm := some ``intOpsSelectMax_proven },
+  { id := "tharkun-int-ops-select-min", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a if a < b else b) == min(a, b)"
+    source := "Tharkun catalogue int-ops:select-min"
+    status := .proven, prop := ``IntOpsSelectMin, thm := some ``intOpsSelectMin_proven },
+  { id := "tharkun-int-ops-select-mul", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((a * k) if c else (b * k)) == (a if c else b) * k"
+    source := "Tharkun catalogue int-ops:select-mul"
+    status := .proven, prop := ``IntOpsSelectMul, thm := some ``intOpsSelectMul_proven },
+  { id := "tharkun-int-ops-select-neg", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((-a) if c else (-b)) == -(a if c else b)"
+    source := "Tharkun catalogue int-ops:select-neg"
+    status := .proven, prop := ``IntOpsSelectNeg, thm := some ``intOpsSelectNeg_proven },
+  { id := "tharkun-int-ops-select-not-swap", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a if not c else b) == (b if c else a)"
+    source := "Tharkun catalogue int-ops:select-not-swap"
+    status := .proven, prop := ``IntOpsSelectNotSwap, thm := some ``intOpsSelectNotSwap_proven },
+  { id := "tharkun-int-ops-select-same", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a if c else a) == a"
+    source := "Tharkun catalogue int-ops:select-same"
+    status := .proven, prop := ``IntOpsSelectSame, thm := some ``intOpsSelectSame_proven },
+  { id := "tharkun-int-ops-select-true", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a if True else b) == a"
+    source := "Tharkun catalogue int-ops:select-true"
+    status := .proven, prop := ``IntOpsSelectTrue, thm := some ``intOpsSelectTrue_proven },
+  { id := "tharkun-int-ops-sub-x-and", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x - (x & y) == x & ~y"
+    source := "Tharkun catalogue int-ops:sub-x-and"
+    status := .proven, prop := ``IntOpsSubXAnd, thm := some ``intOpsSubXAnd_proven },
+  { id := "tharkun-int-ops-xor-minus-bor", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x ^ y) - (x | y) == -(x & y)"
+    source := "Tharkun catalogue int-ops:xor-minus-bor"
+    status := .proven, prop := ``IntOpsXorMinusBor, thm := some ``intOpsXorMinusBor_proven },
+  { id := "tharkun-int-ops-xor-plus-2and", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x ^ y) + 2 * (x & y) == x + y"
+    source := "Tharkun catalogue int-ops:xor-plus-2and"
+    status := .proven, prop := ``IntOpsXorPlus2and, thm := some ``intOpsXorPlus2and_proven },
+  { id := "tharkun-int-relations-bool-and-absorb-or", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a and (a or b)) == a"
+    source := "Tharkun catalogue int-relations:bool-and-absorb-or"
+    status := .proven, prop := ``IntRelationsBoolAndAbsorbOr, thm := some ``intRelationsBoolAndAbsorbOr_proven },
+  { id := "tharkun-int-relations-bool-and-assoc", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((a and b) and c) == (a and (b and c))"
+    source := "Tharkun catalogue int-relations:bool-and-assoc"
+    status := .proven, prop := ``IntRelationsBoolAndAssoc, thm := some ``intRelationsBoolAndAssoc_proven },
+  { id := "tharkun-int-relations-bool-and-comm", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a and b) == (b and a)"
+    source := "Tharkun catalogue int-relations:bool-and-comm"
+    status := .proven, prop := ``IntRelationsBoolAndComm, thm := some ``intRelationsBoolAndComm_proven },
+  { id := "tharkun-int-relations-bool-and-false", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a and False) == False"
+    source := "Tharkun catalogue int-relations:bool-and-false"
+    status := .proven, prop := ``IntRelationsBoolAndFalse, thm := some ``intRelationsBoolAndFalse_proven },
+  { id := "tharkun-int-relations-bool-and-idem", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a and a) == a"
+    source := "Tharkun catalogue int-relations:bool-and-idem"
+    status := .proven, prop := ``IntRelationsBoolAndIdem, thm := some ``intRelationsBoolAndIdem_proven },
+  { id := "tharkun-int-relations-bool-and-not-self", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a and (not a)) == False"
+    source := "Tharkun catalogue int-relations:bool-and-not-self"
+    status := .proven, prop := ``IntRelationsBoolAndNotSelf, thm := some ``intRelationsBoolAndNotSelf_proven },
+  { id := "tharkun-int-relations-bool-and-true", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a and True) == a"
+    source := "Tharkun catalogue int-relations:bool-and-true"
+    status := .proven, prop := ``IntRelationsBoolAndTrue, thm := some ``intRelationsBoolAndTrue_proven },
+  { id := "tharkun-int-relations-bool-demorgan-and", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (not (a and b)) == ((not a) or (not b))"
+    source := "Tharkun catalogue int-relations:bool-demorgan-and"
+    status := .proven, prop := ``IntRelationsBoolDemorganAnd, thm := some ``intRelationsBoolDemorganAnd_proven },
+  { id := "tharkun-int-relations-bool-demorgan-or", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (not (a or b)) == ((not a) and (not b))"
+    source := "Tharkun catalogue int-relations:bool-demorgan-or"
+    status := .proven, prop := ``IntRelationsBoolDemorganOr, thm := some ``intRelationsBoolDemorganOr_proven },
+  { id := "tharkun-int-relations-bool-eq-true", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, (b == True) == b"
+    source := "Tharkun catalogue int-relations:bool-eq-true"
+    status := .proven, prop := ``IntRelationsBoolEqTrue, thm := some ``intRelationsBoolEqTrue_proven },
+  { id := "tharkun-int-relations-bool-not-not", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (not (not a)) == a"
+    source := "Tharkun catalogue int-relations:bool-not-not"
+    status := .proven, prop := ``IntRelationsBoolNotNot, thm := some ``intRelationsBoolNotNot_proven },
+  { id := "tharkun-int-relations-bool-or-absorb-and", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a or (a and b)) == a"
+    source := "Tharkun catalogue int-relations:bool-or-absorb-and"
+    status := .proven, prop := ``IntRelationsBoolOrAbsorbAnd, thm := some ``intRelationsBoolOrAbsorbAnd_proven },
+  { id := "tharkun-int-relations-bool-or-assoc", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, ((a or b) or c) == (a or (b or c))"
+    source := "Tharkun catalogue int-relations:bool-or-assoc"
+    status := .proven, prop := ``IntRelationsBoolOrAssoc, thm := some ``intRelationsBoolOrAssoc_proven },
+  { id := "tharkun-int-relations-bool-or-comm", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a or b) == (b or a)"
+    source := "Tharkun catalogue int-relations:bool-or-comm"
+    status := .proven, prop := ``IntRelationsBoolOrComm, thm := some ``intRelationsBoolOrComm_proven },
+  { id := "tharkun-int-relations-bool-or-false", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a or False) == a"
+    source := "Tharkun catalogue int-relations:bool-or-false"
+    status := .proven, prop := ``IntRelationsBoolOrFalse, thm := some ``intRelationsBoolOrFalse_proven },
+  { id := "tharkun-int-relations-bool-or-idem", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a or a) == a"
+    source := "Tharkun catalogue int-relations:bool-or-idem"
+    status := .proven, prop := ``IntRelationsBoolOrIdem, thm := some ``intRelationsBoolOrIdem_proven },
+  { id := "tharkun-int-relations-bool-or-not-self", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a or (not a)) == True"
+    source := "Tharkun catalogue int-relations:bool-or-not-self"
+    status := .proven, prop := ``IntRelationsBoolOrNotSelf, thm := some ``intRelationsBoolOrNotSelf_proven },
+  { id := "tharkun-int-relations-bool-or-true", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (a or True) == True"
+    source := "Tharkun catalogue int-relations:bool-or-true"
+    status := .proven, prop := ``IntRelationsBoolOrTrue, thm := some ``intRelationsBoolOrTrue_proven },
+  { id := "tharkun-int-relations-eq-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, (x == x) == True"
+    source := "Tharkun catalogue int-relations:eq-self"
+    status := .proven, prop := ``IntRelationsEqSelf, thm := some ``intRelationsEqSelf_proven },
+  { id := "tharkun-int-relations-le-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, (x <= x) == True"
+    source := "Tharkun catalogue int-relations:le-self"
+    status := .proven, prop := ``IntRelationsLeSelf, thm := some ``intRelationsLeSelf_proven },
+  { id := "tharkun-int-relations-lt-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, (x < x) == False"
+    source := "Tharkun catalogue int-relations:lt-self"
+    status := .proven, prop := ``IntRelationsLtSelf, thm := some ``intRelationsLtSelf_proven },
+  { id := "tharkun-int-relations-ne-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, (x != x) == False"
+    source := "Tharkun catalogue int-relations:ne-self"
+    status := .proven, prop := ``IntRelationsNeSelf, thm := some ``intRelationsNeSelf_proven },
+  { id := "tharkun-int-relations-not-eq", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (not (a == b)) == (a != b)"
+    source := "Tharkun catalogue int-relations:not-eq"
+    status := .proven, prop := ``IntRelationsNotEq, thm := some ``intRelationsNotEq_proven },
+  { id := "tharkun-int-relations-not-ge", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (not (a >= b)) == (a < b)"
+    source := "Tharkun catalogue int-relations:not-ge"
+    status := .proven, prop := ``IntRelationsNotGe, thm := some ``intRelationsNotGe_proven },
+  { id := "tharkun-int-relations-not-gt", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (not (a > b)) == (a <= b)"
+    source := "Tharkun catalogue int-relations:not-gt"
+    status := .proven, prop := ``IntRelationsNotGt, thm := some ``intRelationsNotGt_proven },
+  { id := "tharkun-int-relations-not-le", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (not (a <= b)) == (a > b)"
+    source := "Tharkun catalogue int-relations:not-le"
+    status := .proven, prop := ``IntRelationsNotLe, thm := some ``intRelationsNotLe_proven },
+  { id := "tharkun-int-relations-not-lt", pyFile := "Objects/object.c"
+    pyFns := ["PyObject_IsTrue"]
+    statement := "On the catalogue premises, (not (a < b)) == (a >= b)"
+    source := "Tharkun catalogue int-relations:not-lt"
+    status := .proven, prop := ``IntRelationsNotLt, thm := some ``intRelationsNotLt_proven },
+  { id := "tharkun-int-relations-parity-and", pyFile := "Objects/longobject.c"
+    pyFns := ["long_mul", "long_mod"]
+    statement := "On the catalogue premises, (x % 2) * (y % 2) == (x * y) % 2"
+    source := "Tharkun catalogue int-relations:parity-and"
+    status := .proven, prop := ``IntRelationsParityAnd, thm := some ``intRelationsParityAnd_proven },
+  { id := "tharkun-iter-builtins-sum-empty", pyFile := "Python/bltinmodule.c"
+    pyFns := ["sum", "len"]
+    statement := "On the catalogue premises, sum(xs) == 0"
+    source := "Tharkun catalogue iter-builtins:sum-empty"
+    status := .proven, prop := ``IterBuiltinsSumEmpty, thm := some ``iterBuiltinsSumEmpty_proven },
   { id := "tharkun-strwindows-find-below-rfind", pyFile := "Objects/unicodeobject.c"
     pyFns := ["str.find", "str.rfind"]
     statement := "On the catalogue premises, s.find(t) <= s.rfind(t)"
