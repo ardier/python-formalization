@@ -52,7 +52,7 @@ Python/bltinmodule.c	2233	2273	builtin_ord	builtin_ord(PyObject *module, PyObjec
 Python/bltinmodule.c	2291	2296	builtin_pow_impl	builtin_pow_impl(PyObject *module, PyObject *base, PyObject *exp, PyObject *mod) /*[clinic end generated code: output=3ca1538221bbf15f input=0cd5c3ecc8003aec]*/	todo		
 Python/bltinmodule.c	2316	2400	builtin_print_impl	builtin_print_impl(PyObject *module, PyObject * const *objects, Py_ssize_t objects_length, PyObject *sep, PyObject *end, PyObject *file, int flush) /*[clinic end generated code: output=38d8def56c837bcc input=ff35cb3d59ee8115]*/	todo		changed-in-3.15:
 Python/bltinmodule.c	2420	2659	builtin_input_impl	builtin_input_impl(PyObject *module, PyObject *prompt) /*[clinic end generated code: output=83db5a191e7a0d60 input=ebb939c954639427]*/	todo		changed-in-3.15:
-Python/bltinmodule.c	2674	2678	builtin_repr	builtin_repr(PyObject *module, PyObject *obj) /*[clinic end generated code: output=7ed3778c44fd0194 input=1c9e6d66d3e3be04]*/	todo		
+Python/bltinmodule.c	2674	2678	builtin_repr	builtin_repr(PyObject *module, PyObject *obj) /*[clinic end generated code: output=7ed3778c44fd0194 input=1c9e6d66d3e3be04]*/	modelled	bltin-repr-value	
 Python/bltinmodule.c	2695	2712	builtin_round_impl	builtin_round_impl(PyObject *module, PyObject *number, PyObject *ndigits) /*[clinic end generated code: output=ff0d9dd176c02ede input=bdcb7c67bf4a4320]*/	todo		
 Python/bltinmodule.c	2745	2773	builtin_sorted	builtin_sorted(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)	todo		
 Python/bltinmodule.c	2778	2810	builtin_vars	builtin_vars(PyObject *self, PyObject *args)	todo		
