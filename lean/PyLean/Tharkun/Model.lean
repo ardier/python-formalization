@@ -5,6 +5,7 @@ import PyLean.BytesObj.Bytes.Specs3
 import PyLean.StrSearch.Replace
 import PyLean.StrSearch.Strip
 import PyLean.StrSearch.Find
+import PyLean.StrSearch.Pad
 import PyLean.UnicodeObj.TextCase
 import PyLean.UnicodeObj.ObjectKinds
 import PyLean.MathInt.Lehmer
@@ -63,4 +64,12 @@ theorem joinSize_exact (sep : Str) (xs : List Str) :
       rw [List.map_cons, joinSize, ih]
       cases xs <;> simp [JItem.text, List.intercalate_cons_cons] <;> omega
   simpa using aux 0
+end PyLean.Tharkun.Adapter
+
+namespace PyLean.Tharkun.Adapter
+open LongObj
+/-- Observe True on the exact integer slot. Distinct identities work for every
+pair of values. LongRichcompareExact also covers shared identities. -/
+def richCmp (op : RichOp) (x y : Int) : Bool :=
+  longRichcompare (.int 0 (.ofInt x)) (.int 1 (.ofInt y)) op == .bool true
 end PyLean.Tharkun.Adapter

@@ -1,4 +1,5 @@
 import PyLean.Registry
+import PyLean.Tharkun.IntRelations
 import PyLean.Tharkun.BytesOps
 import PyLean.Tharkun.Collections
 import PyLean.Tharkun.ContractBuiltinsBuiltins
@@ -32,6 +33,166 @@ open PyLean.Registry
 set_option maxRecDepth 8192
 
 def entries : List Entry := [
+  { id := "tharkun-int-relations-lt-flip", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (a < b) == (b > a)"
+    source := "Tharkun catalogue int-relations:lt-flip"
+    status := .proven, prop := ``IntRelationsLtFlip, thm := some ``intRelationsLtFlip_proven },
+  { id := "tharkun-int-relations-gt-flip", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (a > b) == (b < a)"
+    source := "Tharkun catalogue int-relations:gt-flip"
+    status := .proven, prop := ``IntRelationsGtFlip, thm := some ``intRelationsGtFlip_proven },
+  { id := "tharkun-int-relations-le-flip", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (a <= b) == (b >= a)"
+    source := "Tharkun catalogue int-relations:le-flip"
+    status := .proven, prop := ``IntRelationsLeFlip, thm := some ``intRelationsLeFlip_proven },
+  { id := "tharkun-int-relations-ge-flip", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (a >= b) == (b <= a)"
+    source := "Tharkun catalogue int-relations:ge-flip"
+    status := .proven, prop := ``IntRelationsGeFlip, thm := some ``intRelationsGeFlip_proven },
+  { id := "tharkun-int-relations-eq-symm", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (a == b) == (b == a)"
+    source := "Tharkun catalogue int-relations:eq-symm"
+    status := .proven, prop := ``IntRelationsEqSymm, thm := some ``intRelationsEqSymm_proven },
+  { id := "tharkun-int-relations-ne-symm", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (a != b) == (b != a)"
+    source := "Tharkun catalogue int-relations:ne-symm"
+    status := .proven, prop := ``IntRelationsNeSymm, thm := some ``intRelationsNeSymm_proven },
+  { id := "tharkun-int-relations-lin-add-lt", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t + k) < c) == (t < (c - k))"
+    source := "Tharkun catalogue int-relations:lin-add-lt"
+    status := .proven, prop := ``IntRelationsLinAddLt, thm := some ``intRelationsLinAddLt_proven },
+  { id := "tharkun-int-relations-lin-sub-lt", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t - k) < c) == (t < (c + k))"
+    source := "Tharkun catalogue int-relations:lin-sub-lt"
+    status := .proven, prop := ``IntRelationsLinSubLt, thm := some ``intRelationsLinSubLt_proven },
+  { id := "tharkun-int-relations-lin-add-le", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t + k) <= c) == (t <= (c - k))"
+    source := "Tharkun catalogue int-relations:lin-add-le"
+    status := .proven, prop := ``IntRelationsLinAddLe, thm := some ``intRelationsLinAddLe_proven },
+  { id := "tharkun-int-relations-lin-sub-le", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t - k) <= c) == (t <= (c + k))"
+    source := "Tharkun catalogue int-relations:lin-sub-le"
+    status := .proven, prop := ``IntRelationsLinSubLe, thm := some ``intRelationsLinSubLe_proven },
+  { id := "tharkun-int-relations-lin-add-gt", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t + k) > c) == (t > (c - k))"
+    source := "Tharkun catalogue int-relations:lin-add-gt"
+    status := .proven, prop := ``IntRelationsLinAddGt, thm := some ``intRelationsLinAddGt_proven },
+  { id := "tharkun-int-relations-lin-sub-gt", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t - k) > c) == (t > (c + k))"
+    source := "Tharkun catalogue int-relations:lin-sub-gt"
+    status := .proven, prop := ``IntRelationsLinSubGt, thm := some ``intRelationsLinSubGt_proven },
+  { id := "tharkun-int-relations-lin-add-ge", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t + k) >= c) == (t >= (c - k))"
+    source := "Tharkun catalogue int-relations:lin-add-ge"
+    status := .proven, prop := ``IntRelationsLinAddGe, thm := some ``intRelationsLinAddGe_proven },
+  { id := "tharkun-int-relations-lin-sub-ge", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t - k) >= c) == (t >= (c + k))"
+    source := "Tharkun catalogue int-relations:lin-sub-ge"
+    status := .proven, prop := ``IntRelationsLinSubGe, thm := some ``intRelationsLinSubGe_proven },
+  { id := "tharkun-int-relations-lin-add-eq", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t + k) == c) == (t == (c - k))"
+    source := "Tharkun catalogue int-relations:lin-add-eq"
+    status := .proven, prop := ``IntRelationsLinAddEq, thm := some ``intRelationsLinAddEq_proven },
+  { id := "tharkun-int-relations-lin-sub-eq", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t - k) == c) == (t == (c + k))"
+    source := "Tharkun catalogue int-relations:lin-sub-eq"
+    status := .proven, prop := ``IntRelationsLinSubEq, thm := some ``intRelationsLinSubEq_proven },
+  { id := "tharkun-int-relations-lin-add-ne", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t + k) != c) == (t != (c - k))"
+    source := "Tharkun catalogue int-relations:lin-add-ne"
+    status := .proven, prop := ``IntRelationsLinAddNe, thm := some ``intRelationsLinAddNe_proven },
+  { id := "tharkun-int-relations-lin-sub-ne", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((t - k) != c) == (t != (c + k))"
+    source := "Tharkun catalogue int-relations:lin-sub-ne"
+    status := .proven, prop := ``IntRelationsLinSubNe, thm := some ``intRelationsLinSubNe_proven },
+  { id := "tharkun-int-relations-lt-iff-le-pred", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x < y) == (x <= y - 1)"
+    source := "Tharkun catalogue int-relations:lt-iff-le-pred"
+    status := .proven, prop := ``IntRelationsLtIffLePred, thm := some ``intRelationsLtIffLePred_proven },
+  { id := "tharkun-int-relations-le-iff-lt-succ", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x <= y) == (x < y + 1)"
+    source := "Tharkun catalogue int-relations:le-iff-lt-succ"
+    status := .proven, prop := ``IntRelationsLeIffLtSucc, thm := some ``intRelationsLeIffLtSucc_proven },
+  { id := "tharkun-int-relations-lt-iff-add-one-le", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x < y) == (x + 1 <= y)"
+    source := "Tharkun catalogue int-relations:lt-iff-add-one-le"
+    status := .proven, prop := ``IntRelationsLtIffAddOneLe, thm := some ``intRelationsLtIffAddOneLe_proven },
+  { id := "tharkun-int-relations-gt-iff-succ-ge", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x > y) == (x - 1 >= y)"
+    source := "Tharkun catalogue int-relations:gt-iff-succ-ge"
+    status := .proven, prop := ``IntRelationsGtIffSuccGe, thm := some ``intRelationsGtIffSuccGe_proven },
+  { id := "tharkun-int-relations-ge-iff-lt-succ", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x >= y) == (y < x + 1)"
+    source := "Tharkun catalogue int-relations:ge-iff-lt-succ"
+    status := .proven, prop := ``IntRelationsGeIffLtSucc, thm := some ``intRelationsGeIffLtSucc_proven },
+  { id := "tharkun-int-relations-eq-sub-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((x - y) == 0) == (x == y)"
+    source := "Tharkun catalogue int-relations:eq-sub-zero"
+    status := .proven, prop := ``IntRelationsEqSubZero, thm := some ``intRelationsEqSubZero_proven },
+  { id := "tharkun-int-relations-eq-add-cancel", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((x + y) == y) == (x == 0)"
+    source := "Tharkun catalogue int-relations:eq-add-cancel"
+    status := .proven, prop := ``IntRelationsEqAddCancel, thm := some ``intRelationsEqAddCancel_proven },
+  { id := "tharkun-int-relations-eq-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, ((-x) == (-y)) == (x == y)"
+    source := "Tharkun catalogue int-relations:eq-neg"
+    status := .proven, prop := ``IntRelationsEqNeg, thm := some ``intRelationsEqNeg_proven },
+  { id := "tharkun-int-relations-le-neg-flip", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x <= y) == (-y <= -x)"
+    source := "Tharkun catalogue int-relations:le-neg-flip"
+    status := .proven, prop := ``IntRelationsLeNegFlip, thm := some ``intRelationsLeNegFlip_proven },
+  { id := "tharkun-int-relations-lt-neg-flip", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x < y) == (-y < -x)"
+    source := "Tharkun catalogue int-relations:lt-neg-flip"
+    status := .proven, prop := ``IntRelationsLtNegFlip, thm := some ``intRelationsLtNegFlip_proven },
+  { id := "tharkun-int-relations-lt-zero-le-negone", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x < 0) == (x <= -1)"
+    source := "Tharkun catalogue int-relations:lt-zero-le-negone"
+    status := .proven, prop := ``IntRelationsLtZeroLeNegone, thm := some ``intRelationsLtZeroLeNegone_proven },
+  { id := "tharkun-int-relations-le-zero-lt-one", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x <= 0) == (x < 1)"
+    source := "Tharkun catalogue int-relations:le-zero-lt-one"
+    status := .proven, prop := ``IntRelationsLeZeroLtOne, thm := some ``intRelationsLeZeroLtOne_proven },
+  { id := "tharkun-int-relations-gt-zero-ge-one", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x > 0) == (x >= 1)"
+    source := "Tharkun catalogue int-relations:gt-zero-ge-one"
+    status := .proven, prop := ``IntRelationsGtZeroGeOne, thm := some ``intRelationsGtZeroGeOne_proven },
+  { id := "tharkun-int-relations-ge-zero-gt-negone", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "For exact integers, (x >= 0) == (x > -1)"
+    source := "Tharkun catalogue int-relations:ge-zero-gt-negone"
+    status := .proven, prop := ``IntRelationsGeZeroGtNegone, thm := some ``intRelationsGeZeroGtNegone_proven },
   { id := "tharkun-bytes-ops-capitalize-idempotent", pyFile := "Objects/bytes_methods.c"
     pyFns := ["_Py_bytes_capitalize"]
     statement := "For all inputs satisfying the exact type and operation premises, b.capitalize().capitalize() == b.capitalize()"

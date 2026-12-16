@@ -9,6 +9,7 @@ import PyLean.ListSort
 import PyLean.LongObj.EntriesArith
 import PyLean.LongObj.EntriesConv
 import PyLean.LongObj.EntriesStr
+import PyLean.LongObj.EntriesRich
 import PyLean.MathInt
 import PyLean.Ordinal
 import PyLean.RangeSlice
@@ -40,6 +41,7 @@ def sliceEntries : List Registry.Entry :=
   PyLean.LongObj.entriesArith ++
   PyLean.LongObj.entriesConv ++
   PyLean.LongObj.entriesStr ++
+  PyLean.LongObj.entriesRich ++
   PyLean.MathInt.entries ++
   PyLean.Ordinal.entries ++
   PyLean.RangeSlice.entries ++
