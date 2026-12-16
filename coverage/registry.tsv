@@ -6039,6 +6039,7 @@ bltin-id-impl-value	proven	Python/bltinmodule.c	builtin_id_impl
 bltin-pow-impl-value	proven	Python/bltinmodule.c	builtin_pow_impl
 bltin-pow-impl-args	proven	Python/bltinmodule.c	builtin_pow_impl
 bltin-repr-value	proven	Python/bltinmodule.c	builtin_repr
+bltin-setattr-impl	proven	Python/bltinmodule.c	builtin_setattr_impl
 bltin-ord-value	proven	Python/bltinmodule.c	builtin_ord
 bltin-chr-value	proven	Python/bltinmodule.c	builtin_chr
 bltin-ord-chr-inverse	proven	Python/bltinmodule.c	builtin_ord,builtin_chr
