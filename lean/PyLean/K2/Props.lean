@@ -125,6 +125,33 @@ theorem l2_proven : L2 := by
   rw [eq]
   exact uninterrupted _ _
 
+/-- Checking the live mask alone at i is insufficient. If no lower ID has
+a callback, *every* saved mask gives the same delivery, preceded only by
+the release of the boxed i offset. No assumption on that offset's count. -/
+def FromReader : Prop :=
+  ∀ r e regs old, Direct r e regs old →
+    (∀ id, id < 4 → r.callback id = .absent) →
+    ∀ v rest saved offsetOther,
+      fromReader r e ⟨regs, v :: rest⟩ saved offsetOther =
+        ⟨atRead regs e.oparg v rest,
+         released (.int (2 * regs.next)) offsetOther ++
+           path regs.next e.oparg old r.release.other, .read v⟩
+
+theorem fromReader_proven : FromReader := by
+  intro r e regs old h lower v rest saved offsetOther
+  have skip : (fun id => decide (id < 4) && r.callback id != .absent) =
+      (fun _ => false) := by
+    funext id
+    by_cases small : id < 4
+    · simp [small, lower id small]
+    · simp [small]
+  have absent (ids : List Nat) : ids.find? (fun _ => false) = none := by
+    induction ids <;> simp_all only [List.find?_nil, List.find?_cons]
+  simp only [fromReader, skip, absent, l1_proven r e regs old h v rest]
+  cases offsetOther with
+  | none => simp [close, released]
+  | some n => cases n <;> simp [close, released, h.tracer, h.allocator]
+
 /-- Last release of a finalizable object, directly or below nested list
 elements. The elements are the first ones released, each has no other
 owner and no destruction is deferred. This is the state *at the call*,

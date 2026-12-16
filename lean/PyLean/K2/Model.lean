@@ -7,7 +7,8 @@ environment, machine state, PC advance and real STORE_FAST step. The 3.15.2
 step has the same stack/local move. Its unmonitored loop has neither XCLOSE
 nor the wrappers. Do not silently run that loop on an instrumented program.
 
-Start with the decoded oparg at the store body (including any EXTENDED_ARGs).
+Start with the decoded oparg at the store body (including any EXTENDED_ARGs),
+or one step earlier at the return of the trusted i callback.
 Stop at the native reader's first load, at an error, or on first transfer
 outside this fragment. In particular we do not predict the result of a
 finalizer, C hook or competing tool. It may raise, resurrect, change the
@@ -198,6 +199,24 @@ def run (r : Runtime) (e : Env) (s : St) : Run :=
     | .error _ s' => ⟨s', [], .outside "invalid stack"⟩
     | .ok () s' =>
       close r old s' [.publish e.oparg] (dispatch r s' e.oparg)
+
+/-- Python/instrumentation.c:978-992,1416-1453. The trusted i callback
+returns immortal None. Tracing is restored, DECREF of None is inert, and
+there is no DISABLE. The remaining tool numbers come from the dispatcher's
+*saved* mask, even if a higher tool changed the live mask. Stop before any
+further call. With no remaining call, DECREF the boxed exact-int offset
+before resuming the saved opcode (generated_cases.c.h:7117-7123).
+The input state is normalized to this_instr, the PC restored by that code. -/
+def fromReader (r : Runtime) (e : Env) (s : St) (saved : Nat)
+    (offsetOther : Option Nat) : Run :=
+  let live := (tools saved).find? fun id => id < 4 && r.callback id != .absent
+  match live with
+  | some id => ⟨s, [.vector id], .outside "remaining tool"⟩
+  | none =>
+    close { r with release := { other := offsetOther } } (.int (2 * s.regs.next)) s []
+      fun es =>
+        let out := run r e s
+        { out with events := es ++ out.events }
 
 /-- A scheduler may insert any number of other threads' timeslices at
 a detach (including a suspend). A GIL waiter requesting the lock cannot
