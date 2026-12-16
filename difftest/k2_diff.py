@@ -18,6 +18,7 @@ m = sys.monitoring
 m.use_tool_id(4, "read")
 m.register_callback(4, m.events.INSTRUCTION, record.event)
 seen = []
+held = []
 
 
 def weak_callback(ref):
@@ -45,6 +46,9 @@ def make_old():
         return v
     if mode == "list":
         return [[Old()]]
+    if mode == "shared":  # finalizable, but the store's release is not the last
+        held.append(Old())
+        return held[-1]
     if mode == "last":
         return int(decimal)
     return number
@@ -72,7 +76,7 @@ def target(bound, slot, depth):
 def rows(rng):
     global mode, incoming, decimal, number
     for _ in range(17000):
-        mode = rng.choice(("empty", "last", "held", "small", "del", "weak", "list"))
+        mode = rng.choice(("empty", "last", "held", "small", "del", "weak", "list", "shared"))
         slot = rng.choice((0, 1, 2, 3, 17, 65, 127, 255, 256, 300))
         depth = rng.choice((0, 1, 2, 3, 8))
         size = rng.choice((0, 1, 2, 3, 17, 65, 300))
@@ -100,6 +104,8 @@ def rows(rng):
             assert (sp, sp_after) == (depth + 1 + bool(depth), depth + bool(depth))
             if mode == "last":
                 assert other == 0
+            if mode == "shared":
+                assert other >= 1
             yield mode, slot, i, number, other, sp, sp_after, j, same
 
 
@@ -111,3 +117,4 @@ if __name__ == "__main__":
             for row in rows(random.Random(seed)):
                 print(*row, sep="\t", file=out)
     print(sys.version.split()[0], "51000 native rows")
+    Old.__del__ = lambda self: None  # the shared rows' objects die at exit, outside any store

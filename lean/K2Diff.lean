@@ -18,12 +18,12 @@ def compareRow (index : Nat) (line : String) : Bool := Id.run do
   let other := if count == "-1" then none else some count.toNat!
   let old := match kind with
     | "empty" => Val.null
-    | "del" | "weak" | "list" => Val.ref 0
+    | "del" | "weak" | "list" | "shared" => Val.ref 0
     | _ => Val.int v
   let last := match kind with
     | "weak" => Disposal.weakref
     | "list" => Disposal.element 0 (.element 0 .finalizer)
-    | "del" => Disposal.finalizer
+    | "del" | "shared" => Disposal.finalizer
     | _ => Disposal.unknown
   let e : Env := { P := #[], om, ctx := ⟨evalFrame #[] om 1⟩,
                    opcode := .STORE_FAST, oparg := slot, this := pc }

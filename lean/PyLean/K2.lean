@@ -11,7 +11,7 @@ def entries : List Entry := [
     pyFns := ["STORE_FAST", "PyStackRef_XCLOSE", "long_dealloc", "INSTRUMENTED_INSTRUCTION",
       "_Py_call_instrumentation_instruction", "most_significant_bit", "call_one_instrument",
       "cfunction_vectorcall_FASTCALL"]
-    statement := "For an empty or exact-int local, direct monitored fall-through to a native reader that leads the j tool mask, with successful boxing and stack space, moves the reference and reaches its load without Python."
+    statement := "For a local that is empty, an exact int or not released for the last time, direct monitored fall-through to a native reader that leads the j tool mask, with successful boxing and stack space, moves the reference and reaches its load without Python."
     source := "v3.14.4 generated_cases.c.h:11230-11252,7099-7123, instrumentation.c:1404-1454,972-992, methodobject.c:425-452"
     status := .proven, prop := ``L1, thm := some ``l1_proven },
   { id := "k2-fast-gil-3144", pyFile := "Python/ceval_gil.c"

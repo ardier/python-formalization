@@ -14,7 +14,7 @@ resource premises. No inference from a missing j event. -/
 structure Direct (r : Runtime) (e : Env) (regs : Regs) (old : Val) : Prop where
   store : e.opcode = .STORE_FAST
   valid : regs.frame.fast[e.oparg]? = some old
-  kind : old = .null ∨ ∃ z, old = .int z
+  kind : old = .null ∨ (∃ z, old = .int z) ∨ r.release.other ≠ some 0
   allocator : r.stockAllocator = true
   tracer : r.refTracer = false
   wrapper : (r.site (regs.next + 1)).outer = .INSTRUMENTED_INSTRUCTION
@@ -57,12 +57,18 @@ def L1 : Prop :=
 private theorem close_leaf {r e regs old} (h : Direct r e regs old)
     (s : St) (es : List Event) (k : List Event → Run) :
     close r old s es k = k (es ++ released old r.release.other) := by
-  rcases h.kind with rfl | ⟨z, rfl⟩
+  rcases h.kind with rfl | ⟨z, rfl⟩ | shared
   · simp [close, released]
-  cases hc : r.release.other with
-  | none => simp [close, released, hc]
-  | some n =>
-    cases n <;> simp [close, released, hc, h.tracer, h.allocator]
+  · cases hc : r.release.other with
+    | none => simp [close, released, hc]
+    | some n =>
+      cases n <;> simp [close, released, hc, h.tracer, h.allocator]
+  · cases hc : r.release.other with
+    | none => cases old <;> simp [close, released, hc]
+    | some n =>
+      cases n with
+      | zero => exact absurd hc shared
+      | succ n => cases old <;> simp [close, released, hc]
 
 /-- The planned K2 layout satisfies `top`: reader 5 leads the j mask even
 with a Python tool 3 enabled there. -/
