@@ -6032,6 +6032,7 @@ bltin-ascii-value	proven	Python/bltinmodule.c	builtin_ascii
 bltin-callable-value	proven	Python/bltinmodule.c	builtin_callable
 bltin-divmod-impl-value	proven	Python/bltinmodule.c	builtin_divmod_impl
 bltin-format-impl-value	proven	Python/bltinmodule.c	builtin_format_impl
+bltin-getattr-impl	proven	Python/bltinmodule.c	builtin_getattr
 bltin-hasattr-impl	proven	Python/bltinmodule.c	builtin_hasattr_impl
 bltin-hash-value	proven	Python/bltinmodule.c	builtin_hash
 bltin-id-impl-value	proven	Python/bltinmodule.c	builtin_id_impl
