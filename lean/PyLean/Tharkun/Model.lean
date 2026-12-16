@@ -1,3 +1,4 @@
+import PyLean.Tharkun.IntegerValues
 import PyLean.BytesObj.Bytes.Specs
 import PyLean.BytesObj.Bytes.Ctype
 import PyLean.BytesObj.Bytes.BasicProps5

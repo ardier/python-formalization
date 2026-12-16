@@ -1,4 +1,6 @@
 import PyLean.Registry
+import PyLean.Tharkun.SearchAndExtrema
+import PyLean.Tharkun.IntegerLaws
 import PyLean.Tharkun.IntRelations
 import PyLean.Tharkun.BytesOps
 import PyLean.Tharkun.Collections
@@ -33,6 +35,546 @@ open PyLean.Registry
 set_option maxRecDepth 8192
 
 def entries : List Entry := [
+  { id := "tharkun-strsearch-zfill-length", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["str.zfill"]
+    statement := "On the catalogue premises, len(s.zfill(width)) == max(len(s), width)"
+    source := "Tharkun catalogue strsearch:zfill-length"
+    status := .proven, prop := ``StrsearchZfillLength, thm := some ``strsearchZfillLength_proven },
+  { id := "tharkun-strsearch-center-length", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["str.center"]
+    statement := "On the catalogue premises, len(s.center(width)) == max(len(s), width)"
+    source := "Tharkun catalogue strsearch:center-length"
+    status := .proven, prop := ``StrsearchCenterLength, thm := some ``strsearchCenterLength_proven },
+  { id := "tharkun-strsearch-rfind-bound", pyFile := "Objects/stringlib/fastsearch.h"
+    pyFns := ["str.rfind"]
+    statement := "On the catalogue premises, s.rfind(t) <= len(s) - len(t)"
+    source := "Tharkun catalogue strsearch:rfind-bound"
+    status := .proven, prop := ``StrsearchRfindBound, thm := some ``strsearchRfindBound_proven },
+  { id := "tharkun-strsearch-partition-rejoin", pyFile := "Objects/stringlib/partition.h"
+    pyFns := ["str.partition"]
+    statement := "On the catalogue premises, ''.join(s.partition(sep)) == s"
+    source := "Tharkun catalogue strsearch:partition-rejoin"
+    status := .proven, prop := ``StrsearchPartitionRejoin, thm := some ``strsearchPartitionRejoin_proven },
+  { id := "tharkun-strsearch-expandtabs-str-bytes", pyFile := "Objects/stringlib/transmogrify.h"
+    pyFns := ["str.expandtabs", "bytes.expandtabs"]
+    statement := "On the catalogue premises, ''.join(map(chr, b.expandtabs(t))) == ''.join(map(chr, b)).expandtabs(t)"
+    source := "Tharkun catalogue strsearch:expandtabs-str-bytes"
+    status := .proven, prop := ``StrsearchExpandtabsStrBytes, thm := some ``strsearchExpandtabsStrBytes_proven },
+  { id := "tharkun-strsearch-splitlines-str-bytes", pyFile := "Objects/stringlib/split.h"
+    pyFns := ["str.splitlines", "bytes.splitlines"]
+    statement := "On the catalogue premises, [''.join(map(chr, x)) for x in b.splitlines(keep)] == ''.join(map(chr, b)).splitlines(keep)"
+    source := "Tharkun catalogue strsearch:splitlines-str-bytes"
+    status := .proven, prop := ``StrsearchSplitlinesStrBytes, thm := some ``strsearchSplitlinesStrBytes_proven },
+  { id := "tharkun-int-relations-abs-mul", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(x * y) == abs(x) * abs(y)"
+    source := "Tharkun catalogue int-relations:abs-mul"
+    status := .proven, prop := ``IntRelationsAbsMul, thm := some ``intRelationsAbsMul_proven },
+  { id := "tharkun-int-relations-abs-sign-neg", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(a - b) == b - a"
+    source := "Tharkun catalogue int-relations:abs-sign-neg"
+    status := .proven, prop := ``IntRelationsAbsSignNeg, thm := some ``intRelationsAbsSignNeg_proven },
+  { id := "tharkun-int-relations-abs-sign-nonneg", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(a - b) == a - b"
+    source := "Tharkun catalogue int-relations:abs-sign-nonneg"
+    status := .proven, prop := ``IntRelationsAbsSignNonneg, thm := some ``intRelationsAbsSignNonneg_proven },
+  { id := "tharkun-int-relations-max-up", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_max", "min_max"]
+    statement := "On the catalogue premises, max(a, b) == b"
+    source := "Tharkun catalogue int-relations:max-up"
+    status := .proven, prop := ``IntRelationsMaxUp, thm := some ``intRelationsMaxUp_proven },
+  { id := "tharkun-int-bounds-max-ge-left", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_max"]
+    statement := "On the catalogue premises, max(x, y) >= x"
+    source := "Tharkun catalogue int-bounds:max-ge-left"
+    status := .proven, prop := ``IntBoundsMaxGeLeft, thm := some ``intBoundsMaxGeLeft_proven },
+  { id := "tharkun-int-bounds-min-le-left", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_min"]
+    statement := "On the catalogue premises, min(x, y) <= x"
+    source := "Tharkun catalogue int-bounds:min-le-left"
+    status := .proven, prop := ``IntBoundsMinLeLeft, thm := some ``intBoundsMinLeLeft_proven },
+  { id := "tharkun-int-bounds-abs-ge-self", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(x) >= x"
+    source := "Tharkun catalogue int-bounds:abs-ge-self"
+    status := .proven, prop := ``IntBoundsAbsGeSelf, thm := some ``intBoundsAbsGeSelf_proven },
+  { id := "tharkun-int-bounds-abs-ge-neg", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(x) >= -x"
+    source := "Tharkun catalogue int-bounds:abs-ge-neg"
+    status := .proven, prop := ``IntBoundsAbsGeNeg, thm := some ``intBoundsAbsGeNeg_proven },
+  { id := "tharkun-int-builtins-abs-idempotent", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(abs(x)) == abs(x)"
+    source := "Tharkun catalogue int-builtins:abs-idempotent"
+    status := .proven, prop := ``IntBuiltinsAbsIdempotent, thm := some ``intBuiltinsAbsIdempotent_proven },
+  { id := "tharkun-int-builtins-abs-negate", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(-x) == abs(x)"
+    source := "Tharkun catalogue int-builtins:abs-negate"
+    status := .proven, prop := ``IntBuiltinsAbsNegate, thm := some ``intBuiltinsAbsNegate_proven },
+  { id := "tharkun-int-builtins-abs-nonnegative", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(x) >= 0"
+    source := "Tharkun catalogue int-builtins:abs-nonnegative"
+    status := .proven, prop := ``IntBuiltinsAbsNonnegative, thm := some ``intBuiltinsAbsNonnegative_proven },
+  { id := "tharkun-int-builtins-min-commute", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_min"]
+    statement := "On the catalogue premises, min(x, y) == min(y, x)"
+    source := "Tharkun catalogue int-builtins:min-commute"
+    status := .proven, prop := ``IntBuiltinsMinCommute, thm := some ``intBuiltinsMinCommute_proven },
+  { id := "tharkun-int-builtins-max-commute", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_max"]
+    statement := "On the catalogue premises, max(x, y) == max(y, x)"
+    source := "Tharkun catalogue int-builtins:max-commute"
+    status := .proven, prop := ``IntBuiltinsMaxCommute, thm := some ``intBuiltinsMaxCommute_proven },
+  { id := "tharkun-int-builtins-min-idempotent", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_min"]
+    statement := "On the catalogue premises, min(x, x) == x"
+    source := "Tharkun catalogue int-builtins:min-idempotent"
+    status := .proven, prop := ``IntBuiltinsMinIdempotent, thm := some ``intBuiltinsMinIdempotent_proven },
+  { id := "tharkun-int-builtins-max-idempotent", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_max"]
+    statement := "On the catalogue premises, max(x, x) == x"
+    source := "Tharkun catalogue int-builtins:max-idempotent"
+    status := .proven, prop := ``IntBuiltinsMaxIdempotent, thm := some ``intBuiltinsMaxIdempotent_proven },
+  { id := "tharkun-int-builtins-min-below-max", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_min", "builtin_max"]
+    statement := "On the catalogue premises, min(x, y) <= max(x, y)"
+    source := "Tharkun catalogue int-builtins:min-below-max"
+    status := .proven, prop := ``IntBuiltinsMinBelowMax, thm := some ``intBuiltinsMinBelowMax_proven },
+  { id := "tharkun-int-builtins-floordiv-mod-reconstruct", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, (x // y) * y + x % y == x"
+    source := "Tharkun catalogue int-builtins:floordiv-mod-reconstruct"
+    status := .proven, prop := ``IntBuiltinsFloordivModReconstruct, thm := some ``intBuiltinsFloordivModReconstruct_proven },
+  { id := "tharkun-int-builtins-mod-below-positive-divisor", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x % y < y"
+    source := "Tharkun catalogue int-builtins:mod-below-positive-divisor"
+    status := .proven, prop := ``IntBuiltinsModBelowPositiveDivisor, thm := some ``intBuiltinsModBelowPositiveDivisor_proven },
+  { id := "tharkun-int-builtins-mod-nonnegative-for-positive-divisor", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x % y >= 0"
+    source := "Tharkun catalogue int-builtins:mod-nonnegative-for-positive-divisor"
+    status := .proven, prop := ``IntBuiltinsModNonnegativeForPositiveDivisor, thm := some ``intBuiltinsModNonnegativeForPositiveDivisor_proven },
+  { id := "tharkun-int-builtins-abs-diff", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(x - y) == abs(y - x)"
+    source := "Tharkun catalogue int-builtins:abs-diff"
+    status := .proven, prop := ``IntBuiltinsAbsDiff, thm := some ``intBuiltinsAbsDiff_proven },
+  { id := "tharkun-int-ops-divmod-ident", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, (x // k) * k + x % k == x"
+    source := "Tharkun catalogue int-ops:divmod-ident"
+    status := .proven, prop := ``IntOpsDivmodIdent, thm := some ``intOpsDivmodIdent_proven },
+  { id := "tharkun-int-ops-mod-lower-pos", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x % k >= 0"
+    source := "Tharkun catalogue int-ops:mod-lower-pos"
+    status := .proven, prop := ``IntOpsModLowerPos, thm := some ``intOpsModLowerPos_proven },
+  { id := "tharkun-int-ops-mod-upper-pos", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x % k < k"
+    source := "Tharkun catalogue int-ops:mod-upper-pos"
+    status := .proven, prop := ``IntOpsModUpperPos, thm := some ``intOpsModUpperPos_proven },
+  { id := "tharkun-int-ops-mod-lower-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x % k > k"
+    source := "Tharkun catalogue int-ops:mod-lower-neg"
+    status := .proven, prop := ``IntOpsModLowerNeg, thm := some ``intOpsModLowerNeg_proven },
+  { id := "tharkun-int-ops-mod-upper-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x % k <= 0"
+    source := "Tharkun catalogue int-ops:mod-upper-neg"
+    status := .proven, prop := ``IntOpsModUpperNeg, thm := some ``intOpsModUpperNeg_proven },
+  { id := "tharkun-int-ops-floordiv-one", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x // 1 == x"
+    source := "Tharkun catalogue int-ops:floordiv-one"
+    status := .proven, prop := ``IntOpsFloordivOne, thm := some ``intOpsFloordivOne_proven },
+  { id := "tharkun-int-ops-mod-one", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x % 1 == 0"
+    source := "Tharkun catalogue int-ops:mod-one"
+    status := .proven, prop := ``IntOpsModOne, thm := some ``intOpsModOne_proven },
+  { id := "tharkun-int-ops-invert-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "long_neg", "long_bitwise"]
+    statement := "On the catalogue premises, ~x == -(x + 1)"
+    source := "Tharkun catalogue int-ops:invert-neg"
+    status := .proven, prop := ``IntOpsInvertNeg, thm := some ``intOpsInvertNeg_proven },
+  { id := "tharkun-int-ops-xor-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x ^ x == 0"
+    source := "Tharkun catalogue int-ops:xor-self"
+    status := .proven, prop := ``IntOpsXorSelf, thm := some ``intOpsXorSelf_proven },
+  { id := "tharkun-int-ops-and-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x & 0 == 0"
+    source := "Tharkun catalogue int-ops:and-zero"
+    status := .proven, prop := ``IntOpsAndZero, thm := some ``intOpsAndZero_proven },
+  { id := "tharkun-int-ops-or-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x | 0 == x"
+    source := "Tharkun catalogue int-ops:or-zero"
+    status := .proven, prop := ``IntOpsOrZero, thm := some ``intOpsOrZero_proven },
+  { id := "tharkun-int-ops-and-comm", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x & y == y & x"
+    source := "Tharkun catalogue int-ops:and-comm"
+    status := .proven, prop := ``IntOpsAndComm, thm := some ``intOpsAndComm_proven },
+  { id := "tharkun-int-ops-or-comm", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x | y == y | x"
+    source := "Tharkun catalogue int-ops:or-comm"
+    status := .proven, prop := ``IntOpsOrComm, thm := some ``intOpsOrComm_proven },
+  { id := "tharkun-int-ops-xor-comm", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x ^ y == y ^ x"
+    source := "Tharkun catalogue int-ops:xor-comm"
+    status := .proven, prop := ``IntOpsXorComm, thm := some ``intOpsXorComm_proven },
+  { id := "tharkun-int-ops-add-zero-right", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add"]
+    statement := "On the catalogue premises, x + 0 == x"
+    source := "Tharkun catalogue int-ops:add-zero-right"
+    status := .proven, prop := ``IntOpsAddZeroRight, thm := some ``intOpsAddZeroRight_proven },
+  { id := "tharkun-int-ops-add-zero-left", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add"]
+    statement := "On the catalogue premises, 0 + x == x"
+    source := "Tharkun catalogue int-ops:add-zero-left"
+    status := .proven, prop := ``IntOpsAddZeroLeft, thm := some ``intOpsAddZeroLeft_proven },
+  { id := "tharkun-int-ops-sub-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub"]
+    statement := "On the catalogue premises, x - 0 == x"
+    source := "Tharkun catalogue int-ops:sub-zero"
+    status := .proven, prop := ``IntOpsSubZero, thm := some ``intOpsSubZero_proven },
+  { id := "tharkun-int-ops-mul-one-right", pyFile := "Objects/longobject.c"
+    pyFns := ["x_mul"]
+    statement := "On the catalogue premises, x * 1 == x"
+    source := "Tharkun catalogue int-ops:mul-one-right"
+    status := .proven, prop := ``IntOpsMulOneRight, thm := some ``intOpsMulOneRight_proven },
+  { id := "tharkun-int-ops-mul-one-left", pyFile := "Objects/longobject.c"
+    pyFns := ["x_mul"]
+    statement := "On the catalogue premises, 1 * x == x"
+    source := "Tharkun catalogue int-ops:mul-one-left"
+    status := .proven, prop := ``IntOpsMulOneLeft, thm := some ``intOpsMulOneLeft_proven },
+  { id := "tharkun-int-ops-sub-self", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub"]
+    statement := "On the catalogue premises, x - x == 0"
+    source := "Tharkun catalogue int-ops:sub-self"
+    status := .proven, prop := ``IntOpsSubSelf, thm := some ``intOpsSubSelf_proven },
+  { id := "tharkun-int-ops-add-comm", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add"]
+    statement := "On the catalogue premises, x + y == y + x"
+    source := "Tharkun catalogue int-ops:add-comm"
+    status := .proven, prop := ``IntOpsAddComm, thm := some ``intOpsAddComm_proven },
+  { id := "tharkun-int-ops-mul-comm", pyFile := "Objects/longobject.c"
+    pyFns := ["x_mul"]
+    statement := "On the catalogue premises, x * y == y * x"
+    source := "Tharkun catalogue int-ops:mul-comm"
+    status := .proven, prop := ``IntOpsMulComm, thm := some ``intOpsMulComm_proven },
+  { id := "tharkun-int-ops-neg-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["long_neg"]
+    statement := "On the catalogue premises, -(-x) == x"
+    source := "Tharkun catalogue int-ops:neg-neg"
+    status := .proven, prop := ``IntOpsNegNeg, thm := some ``intOpsNegNeg_proven },
+  { id := "tharkun-int-ops-neg-mul-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["x_mul", "long_neg"]
+    statement := "On the catalogue premises, (-x) * (-y) == x * y"
+    source := "Tharkun catalogue int-ops:neg-mul-neg"
+    status := .proven, prop := ``IntOpsNegMulNeg, thm := some ``intOpsNegMulNeg_proven },
+  { id := "tharkun-int-ops-mul-neg-left", pyFile := "Objects/longobject.c"
+    pyFns := ["x_mul", "long_neg"]
+    statement := "On the catalogue premises, (-x) * y == -(x * y)"
+    source := "Tharkun catalogue int-ops:mul-neg-left"
+    status := .proven, prop := ``IntOpsMulNegLeft, thm := some ``intOpsMulNegLeft_proven },
+  { id := "tharkun-int-ops-add-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub", "long_neg"]
+    statement := "On the catalogue premises, x + (-y) == x - y"
+    source := "Tharkun catalogue int-ops:add-neg"
+    status := .proven, prop := ``IntOpsAddNeg, thm := some ``intOpsAddNeg_proven },
+  { id := "tharkun-int-ops-sub-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub", "long_neg"]
+    statement := "On the catalogue premises, x - (-y) == x + y"
+    source := "Tharkun catalogue int-ops:sub-neg"
+    status := .proven, prop := ``IntOpsSubNeg, thm := some ``intOpsSubNeg_proven },
+  { id := "tharkun-int-ops-neg-sub", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub", "long_neg"]
+    statement := "On the catalogue premises, -(x - y) == y - x"
+    source := "Tharkun catalogue int-ops:neg-sub"
+    status := .proven, prop := ``IntOpsNegSub, thm := some ``intOpsNegSub_proven },
+  { id := "tharkun-int-ops-mul-neg-one", pyFile := "Objects/longobject.c"
+    pyFns := ["x_mul", "long_neg"]
+    statement := "On the catalogue premises, x * -1 == -x"
+    source := "Tharkun catalogue int-ops:mul-neg-one"
+    status := .proven, prop := ``IntOpsMulNegOne, thm := some ``intOpsMulNegOne_proven },
+  { id := "tharkun-int-ops-sub-add-cancel-right", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, (x + y) - y == x"
+    source := "Tharkun catalogue int-ops:sub-add-cancel-right"
+    status := .proven, prop := ``IntOpsSubAddCancelRight, thm := some ``intOpsSubAddCancelRight_proven },
+  { id := "tharkun-int-ops-sub-add-cancel-left", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, (x + y) - x == y"
+    source := "Tharkun catalogue int-ops:sub-add-cancel-left"
+    status := .proven, prop := ``IntOpsSubAddCancelLeft, thm := some ``intOpsSubAddCancelLeft_proven },
+  { id := "tharkun-int-ops-add-sub-cancel", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, x + (y - x) == y"
+    source := "Tharkun catalogue int-ops:add-sub-cancel"
+    status := .proven, prop := ``IntOpsAddSubCancel, thm := some ``intOpsAddSubCancel_proven },
+  { id := "tharkun-int-ops-sub-sub-cancel", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub"]
+    statement := "On the catalogue premises, x - (x - y) == y"
+    source := "Tharkun catalogue int-ops:sub-sub-cancel"
+    status := .proven, prop := ``IntOpsSubSubCancel, thm := some ``intOpsSubSubCancel_proven },
+  { id := "tharkun-int-ops-sub-add-left-cancel", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, (x - y) + y == x"
+    source := "Tharkun catalogue int-ops:sub-add-left-cancel"
+    status := .proven, prop := ``IntOpsSubAddLeftCancel, thm := some ``intOpsSubAddLeftCancel_proven },
+  { id := "tharkun-int-ops-sub-neg-self", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub", "long_neg"]
+    statement := "On the catalogue premises, (x - y) - x == -y"
+    source := "Tharkun catalogue int-ops:sub-neg-self"
+    status := .proven, prop := ``IntOpsSubNegSelf, thm := some ``intOpsSubNegSelf_proven },
+  { id := "tharkun-int-ops-sub-from-add", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub", "long_neg"]
+    statement := "On the catalogue premises, x - (x + y) == -y"
+    source := "Tharkun catalogue int-ops:sub-from-add"
+    status := .proven, prop := ``IntOpsSubFromAdd, thm := some ``intOpsSubFromAdd_proven },
+  { id := "tharkun-int-ops-sub-shared-left", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, (x + y) - (x + z) == y - z"
+    source := "Tharkun catalogue int-ops:sub-shared-left"
+    status := .proven, prop := ``IntOpsSubSharedLeft, thm := some ``intOpsSubSharedLeft_proven },
+  { id := "tharkun-int-ops-sub-diff-shared", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub"]
+    statement := "On the catalogue premises, (x - z) - (y - z) == x - y"
+    source := "Tharkun catalogue int-ops:sub-diff-shared"
+    status := .proven, prop := ``IntOpsSubDiffShared, thm := some ``intOpsSubDiffShared_proven },
+  { id := "tharkun-int-ops-add-neg-self", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "long_neg"]
+    statement := "On the catalogue premises, x + (-x) == 0"
+    source := "Tharkun catalogue int-ops:add-neg-self"
+    status := .proven, prop := ``IntOpsAddNegSelf, thm := some ``intOpsAddNegSelf_proven },
+  { id := "tharkun-int-ops-zero-sub", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub", "long_neg"]
+    statement := "On the catalogue premises, 0 - x == -x"
+    source := "Tharkun catalogue int-ops:zero-sub"
+    status := .proven, prop := ``IntOpsZeroSub, thm := some ``intOpsZeroSub_proven },
+  { id := "tharkun-int-ops-div-neg-one", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x // -1 == -x"
+    source := "Tharkun catalogue int-ops:div-neg-one"
+    status := .proven, prop := ``IntOpsDivNegOne, thm := some ``intOpsDivNegOne_proven },
+  { id := "tharkun-int-ops-mod-neg-one", pyFile := "Objects/longobject.c"
+    pyFns := ["l_divmod"]
+    statement := "On the catalogue premises, x % -1 == 0"
+    source := "Tharkun catalogue int-ops:mod-neg-one"
+    status := .proven, prop := ``IntOpsModNegOne, thm := some ``intOpsModNegOne_proven },
+  { id := "tharkun-int-ops-mul-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["x_mul"]
+    statement := "On the catalogue premises, x * 0 == 0"
+    source := "Tharkun catalogue int-ops:mul-zero"
+    status := .proven, prop := ``IntOpsMulZero, thm := some ``intOpsMulZero_proven },
+  { id := "tharkun-int-ops-bnot-bnot", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, ~(~x) == x"
+    source := "Tharkun catalogue int-ops:bnot-bnot"
+    status := .proven, prop := ``IntOpsBnotBnot, thm := some ``intOpsBnotBnot_proven },
+  { id := "tharkun-int-ops-bnot-add-one", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "long_neg", "long_bitwise"]
+    statement := "On the catalogue premises, (~x) + 1 == -x"
+    source := "Tharkun catalogue int-ops:bnot-add-one"
+    status := .proven, prop := ``IntOpsBnotAddOne, thm := some ``intOpsBnotAddOne_proven },
+  { id := "tharkun-int-ops-bnot-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub", "long_neg", "long_bitwise"]
+    statement := "On the catalogue premises, ~(-x) == x - 1"
+    source := "Tharkun catalogue int-ops:bnot-neg"
+    status := .proven, prop := ``IntOpsBnotNeg, thm := some ``intOpsBnotNeg_proven },
+  { id := "tharkun-int-ops-neg-one-sub", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub", "long_bitwise"]
+    statement := "On the catalogue premises, -1 - x == ~x"
+    source := "Tharkun catalogue int-ops:neg-one-sub"
+    status := .proven, prop := ``IntOpsNegOneSub, thm := some ``intOpsNegOneSub_proven },
+  { id := "tharkun-int-ops-bnot-add-self", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "long_bitwise"]
+    statement := "On the catalogue premises, (~x) + x == -1"
+    source := "Tharkun catalogue int-ops:bnot-add-self"
+    status := .proven, prop := ``IntOpsBnotAddSelf, thm := some ``intOpsBnotAddSelf_proven },
+  { id := "tharkun-int-ops-bnot-and-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (~x) & x == 0"
+    source := "Tharkun catalogue int-ops:bnot-and-self"
+    status := .proven, prop := ``IntOpsBnotAndSelf, thm := some ``intOpsBnotAndSelf_proven },
+  { id := "tharkun-int-ops-bnot-or-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (~x) | x == -1"
+    source := "Tharkun catalogue int-ops:bnot-or-self"
+    status := .proven, prop := ``IntOpsBnotOrSelf, thm := some ``intOpsBnotOrSelf_proven },
+  { id := "tharkun-int-ops-bnot-xor-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (~x) ^ x == -1"
+    source := "Tharkun catalogue int-ops:bnot-xor-self"
+    status := .proven, prop := ``IntOpsBnotXorSelf, thm := some ``intOpsBnotXorSelf_proven },
+  { id := "tharkun-int-ops-bor-same", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x | x == x"
+    source := "Tharkun catalogue int-ops:bor-same"
+    status := .proven, prop := ``IntOpsBorSame, thm := some ``intOpsBorSame_proven },
+  { id := "tharkun-int-ops-bxor-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x ^ 0 == x"
+    source := "Tharkun catalogue int-ops:bxor-zero"
+    status := .proven, prop := ``IntOpsBxorZero, thm := some ``intOpsBxorZero_proven },
+  { id := "tharkun-int-ops-band-minus-one", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x & -1 == x"
+    source := "Tharkun catalogue int-ops:band-minus-one"
+    status := .proven, prop := ``IntOpsBandMinusOne, thm := some ``intOpsBandMinusOne_proven },
+  { id := "tharkun-int-ops-bor-minus-one", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x | -1 == -1"
+    source := "Tharkun catalogue int-ops:bor-minus-one"
+    status := .proven, prop := ``IntOpsBorMinusOne, thm := some ``intOpsBorMinusOne_proven },
+  { id := "tharkun-int-ops-xor-xor-cancel", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x ^ y) ^ y == x"
+    source := "Tharkun catalogue int-ops:xor-xor-cancel"
+    status := .proven, prop := ``IntOpsXorXorCancel, thm := some ``intOpsXorXorCancel_proven },
+  { id := "tharkun-int-ops-or-and-absorb", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x | (x & y) == x"
+    source := "Tharkun catalogue int-ops:or-and-absorb"
+    status := .proven, prop := ``IntOpsOrAndAbsorb, thm := some ``intOpsOrAndAbsorb_proven },
+  { id := "tharkun-int-ops-and-or-absorb", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x & (x | y) == x"
+    source := "Tharkun catalogue int-ops:and-or-absorb"
+    status := .proven, prop := ``IntOpsAndOrAbsorb, thm := some ``intOpsAndOrAbsorb_proven },
+  { id := "tharkun-int-ops-and-xor-x", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, x & (x ^ y) == x & ~y"
+    source := "Tharkun catalogue int-ops:and-xor-x"
+    status := .proven, prop := ``IntOpsAndXorX, thm := some ``intOpsAndXorX_proven },
+  { id := "tharkun-int-ops-band-xor-or", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (x & y) ^ (x ^ y) == x | y"
+    source := "Tharkun catalogue int-ops:band-xor-or"
+    status := .proven, prop := ``IntOpsBandXorOr, thm := some ``intOpsBandXorOr_proven },
+  { id := "tharkun-int-ops-bnot-and", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (~x) & (~y) == ~(x | y)"
+    source := "Tharkun catalogue int-ops:bnot-and"
+    status := .proven, prop := ``IntOpsBnotAnd, thm := some ``intOpsBnotAnd_proven },
+  { id := "tharkun-int-ops-bnot-or", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (~x) | (~y) == ~(x & y)"
+    source := "Tharkun catalogue int-ops:bnot-or"
+    status := .proven, prop := ``IntOpsBnotOr, thm := some ``intOpsBnotOr_proven },
+  { id := "tharkun-int-ops-bnot-xor", pyFile := "Objects/longobject.c"
+    pyFns := ["long_bitwise"]
+    statement := "On the catalogue premises, (~x) ^ (~y) == x ^ y"
+    source := "Tharkun catalogue int-ops:bnot-xor"
+    status := .proven, prop := ``IntOpsBnotXor, thm := some ``intOpsBnotXor_proven },
+  { id := "tharkun-int-ops-sub-shared-add", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, (x + z) - (y + z) == x - y"
+    source := "Tharkun catalogue int-ops:sub-shared-add"
+    status := .proven, prop := ``IntOpsSubSharedAdd, thm := some ``intOpsSubSharedAdd_proven },
+  { id := "tharkun-int-ops-add-sub-shared", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, (x - y) + (y + z) == x + z"
+    source := "Tharkun catalogue int-ops:add-sub-shared"
+    status := .proven, prop := ``IntOpsAddSubShared, thm := some ``intOpsAddSubShared_proven },
+  { id := "tharkun-int-ops-add-nested-sub", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, x + (y + (z - x)) == y + z"
+    source := "Tharkun catalogue int-ops:add-nested-sub"
+    status := .proven, prop := ``IntOpsAddNestedSub, thm := some ``intOpsAddNestedSub_proven },
+  { id := "tharkun-int-ops-neg-add", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "long_neg"]
+    statement := "On the catalogue premises, -(x + y) == (-x) + (-y)"
+    source := "Tharkun catalogue int-ops:neg-add"
+    status := .proven, prop := ``IntOpsNegAdd, thm := some ``intOpsNegAdd_proven },
+  { id := "tharkun-int-ops-bnot-def", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub", "long_neg", "long_bitwise"]
+    statement := "On the catalogue premises, ~x == -x - 1"
+    source := "Tharkun catalogue int-ops:bnot-def"
+    status := .proven, prop := ``IntOpsBnotDef, thm := some ``intOpsBnotDef_proven },
+  { id := "tharkun-int-ops-add-assoc", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add"]
+    statement := "On the catalogue premises, (x + y) + z == x + (y + z)"
+    source := "Tharkun catalogue int-ops:add-assoc"
+    status := .proven, prop := ``IntOpsAddAssoc, thm := some ``intOpsAddAssoc_proven },
+  { id := "tharkun-int-ops-mul-assoc", pyFile := "Objects/longobject.c"
+    pyFns := ["x_mul"]
+    statement := "On the catalogue premises, (x * y) * z == x * (y * z)"
+    source := "Tharkun catalogue int-ops:mul-assoc"
+    status := .proven, prop := ``IntOpsMulAssoc, thm := some ``intOpsMulAssoc_proven },
+  { id := "tharkun-int-ops-mul-distrib-add-left", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_mul"]
+    statement := "On the catalogue premises, x * (y + z) == x * y + x * z"
+    source := "Tharkun catalogue int-ops:mul-distrib-add-left"
+    status := .proven, prop := ``IntOpsMulDistribAddLeft, thm := some ``intOpsMulDistribAddLeft_proven },
+  { id := "tharkun-int-ops-mul-distrib-add-right", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_mul"]
+    statement := "On the catalogue premises, (x + y) * z == x * z + y * z"
+    source := "Tharkun catalogue int-ops:mul-distrib-add-right"
+    status := .proven, prop := ``IntOpsMulDistribAddRight, thm := some ``intOpsMulDistribAddRight_proven },
+  { id := "tharkun-int-ops-mul-distrib-sub", pyFile := "Objects/longobject.c"
+    pyFns := ["x_sub", "x_mul"]
+    statement := "On the catalogue premises, x * (y - z) == x * y - x * z"
+    source := "Tharkun catalogue int-ops:mul-distrib-sub"
+    status := .proven, prop := ``IntOpsMulDistribSub, thm := some ``intOpsMulDistribSub_proven },
+  { id := "tharkun-int-ops-sub-add-shift", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, (x - y) + z == x + (z - y)"
+    source := "Tharkun catalogue int-ops:sub-add-shift"
+    status := .proven, prop := ``IntOpsSubAddShift, thm := some ``intOpsSubAddShift_proven },
+  { id := "tharkun-int-ops-sub-add-assoc", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_sub"]
+    statement := "On the catalogue premises, (x + y) - z == x + (y - z)"
+    source := "Tharkun catalogue int-ops:sub-add-assoc"
+    status := .proven, prop := ``IntOpsSubAddAssoc, thm := some ``intOpsSubAddAssoc_proven },
+  { id := "tharkun-int-ops-mul-add-factor", pyFile := "Objects/longobject.c"
+    pyFns := ["x_add", "x_mul"]
+    statement := "On the catalogue premises, a * x + a == a * (x + 1)"
+    source := "Tharkun catalogue int-ops:mul-add-factor"
+    status := .proven, prop := ``IntOpsMulAddFactor, thm := some ``intOpsMulAddFactor_proven },
+  { id := "tharkun-int-relations-lt-implies-ne", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, a != b"
+    source := "Tharkun catalogue int-relations:lt-implies-ne"
+    status := .proven, prop := ``IntRelationsLtImpliesNe, thm := some ``intRelationsLtImpliesNe_proven },
+  { id := "tharkun-int-relations-lt-lte-trans", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, a < c"
+    source := "Tharkun catalogue int-relations:lt-lte-trans"
+    status := .proven, prop := ``IntRelationsLtLteTrans, thm := some ``intRelationsLtLteTrans_proven },
+  { id := "tharkun-int-relations-lt-trans", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, a < c"
+    source := "Tharkun catalogue int-relations:lt-trans"
+    status := .proven, prop := ``IntRelationsLtTrans, thm := some ``intRelationsLtTrans_proven },
+  { id := "tharkun-int-relations-lte-lt-trans", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, a < c"
+    source := "Tharkun catalogue int-relations:lte-lt-trans"
+    status := .proven, prop := ``IntRelationsLteLtTrans, thm := some ``intRelationsLteLtTrans_proven },
+  { id := "tharkun-int-relations-lte-trans", pyFile := "Objects/longobject.c"
+    pyFns := ["long_richcompare"]
+    statement := "On the catalogue premises, a <= c"
+    source := "Tharkun catalogue int-relations:lte-trans"
+    status := .proven, prop := ``IntRelationsLteTrans, thm := some ``intRelationsLteTrans_proven },
+  { id := "tharkun-int-relations-triangle", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "On the catalogue premises, abs(x + y) <= abs(x) + abs(y)"
+    source := "Tharkun catalogue int-relations:triangle"
+    status := .proven, prop := ``IntRelationsTriangle, thm := some ``intRelationsTriangle_proven },
   { id := "tharkun-int-relations-lt-flip", pyFile := "Objects/longobject.c"
     pyFns := ["long_richcompare"]
     statement := "For exact integers, (a < b) == (b > a)"
