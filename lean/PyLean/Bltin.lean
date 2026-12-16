@@ -1,11 +1,15 @@
 import PyLean.Registry
 import PyLean.Bltin.Diff
 import PyLean.Bltin.Ord
+import PyLean.Bltin.Obj
+import PyLean.Bltin.MinMaxProps
 
 /-!
 `Python/bltinmodule.c`, CPython 3.15.2: the builtin functions.
 * `Ord`: `ord`, `chr`, over `LongObj` (`PyLong_AsLongAndOverflow`, `PyLong_FromLong`) and
   `UnicodeObj` (`unicode_char`).
+* `Obj`: `abs`, `len`, over the object model of `TypeObj` (`PyNumber_Absolute`, `PyObject_Size`).
+* `MinMax`, `MinMaxProps`: `min`, `max` and `min_max`, over `TypeObj`.
 -/
 
 namespace PyLean.Bltin
@@ -27,7 +31,27 @@ def entries : List Entry := [
     pyFns := ["builtin_ord", "builtin_chr"]
     statement := "ord(chr(i)) == i for every 0 <= i <= 0x10ffff, and chr(ord(c)) == c for every one-character str c."
     source := "docstrings, Python/bltinmodule.c:785 and :2221-2224"
-    status := .proven, prop := ``OrdChrInverse, thm := some ``ordChrInverse_proven }
+    status := .proven, prop := ``OrdChrInverse, thm := some ``ordChrInverse_proven },
+  { id := "bltin-abs-value", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_abs"]
+    statement := "abs of an int (bool, int subclass without __abs__) is the exact absolute value; of a float the float with its sign bit cleared and exponent and fraction kept; of an object with __abs__ whatever __abs__ returns; any type without nb_absolute raises TypeError naming it."
+    source := "Doc/library/functions.rst (abs); docstring, Python/bltinmodule.c:365"
+    status := .proven, prop := ``AbsValue, thm := some ``absValue_proven },
+  { id := "bltin-len-value", pyFile := "Python/bltinmodule.c"
+    pyFns := ["builtin_len"]
+    statement := "len of a str, tuple, list or dict is its number of items; for __len__ returning an int n: n when 0 <= n <= sys.maxsize, ValueError when n < 0, OverflowError when n > sys.maxsize; TypeError for a result without __index__; an exception from __len__ propagates; TypeError for a type with no length."
+    source := "Doc/library/functions.rst (len, CPython implementation detail); Doc/reference/datamodel.rst (__len__)"
+    status := .proven, prop := ``LenValue, thm := some ``lenValue_proven },
+  { id := "bltin-minmax-first-extreme", pyFile := "Python/bltinmodule.c"
+    pyFns := ["min_max", "builtin_min", "builtin_max"]
+    statement := "With two or more positional arguments (and optionally key=), if the keys' comparison (< for min, > for max) is a strict weak order without side effects and the key function has none, min/max return the first extreme argument: no argument's key is beyond its key and every earlier argument's key is strictly before it."
+    source := "Doc/library/functions.rst (max, min: 'If multiple items are maximal, the function returns the first one encountered'); docstrings, Python/bltinmodule.c:2171-2177, :2188-2194"
+    status := .proven, prop := ``MinMaxFirstExtreme, thm := some ``minMaxFirstExtreme_proven },
+  { id := "bltin-minmax-edges", pyFile := "Python/bltinmodule.c"
+    pyFns := ["min_max", "builtin_min", "builtin_max"]
+    statement := "min()/max() with no argument raise TypeError; default= with two or more positional arguments raises TypeError; an iterable that is empty gives default if given, else ValueError; an exception from iter() propagates unchanged."
+    source := "docstrings, Python/bltinmodule.c:2171-2177 ('The default keyword-only argument specifies an object to return if the provided iterable is empty')"
+    status := .proven, prop := ``MinMaxEdges, thm := some ``minMaxEdges_proven }
 ]
 
 end PyLean.Bltin
