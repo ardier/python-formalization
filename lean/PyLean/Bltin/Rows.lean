@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.Registry
 import PyLean.Bltin.Rows.Ascii
 import PyLean.Bltin.Rows.Callable
+import PyLean.Bltin.Rows.FormatImpl
 import PyLean.Bltin.Rows.Hash
 import PyLean.Bltin.Rows.IdImpl
 import PyLean.Bltin.Rows.Repr
@@ -16,6 +17,7 @@ open PyLean.Registry PyLean.Diff
 def entries : List Entry :=
   PyLean.Bltin.Ascii.entries ++
   PyLean.Bltin.Callable.entries ++
+  PyLean.Bltin.FormatImpl.entries ++
   PyLean.Bltin.Hash.entries ++
   PyLean.Bltin.IdImpl.entries ++
   PyLean.Bltin.Repr.entries ++
@@ -24,6 +26,7 @@ def entries : List Entry :=
 def handler : Handler := fun fn j =>
   PyLean.Bltin.Ascii.handler fn j
   |>.orElse fun _ => PyLean.Bltin.Callable.handler fn j
+  |>.orElse fun _ => PyLean.Bltin.FormatImpl.handler fn j
   |>.orElse fun _ => PyLean.Bltin.Hash.handler fn j
   |>.orElse fun _ => PyLean.Bltin.IdImpl.handler fn j
   |>.orElse fun _ => PyLean.Bltin.Repr.handler fn j
