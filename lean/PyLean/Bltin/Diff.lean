@@ -1,7 +1,7 @@
 import PyLean.DiffCore
 import PyLean.Bltin.Ord
 import PyLean.Bltin.MinMax
-import PyLean.TypeObj.Diff
+import PyLean.Bltin.Scenario
 import PyLean.Bltin.Rows
 
 /-!
@@ -49,73 +49,12 @@ def getOrdArg (j : Json) : Except String OrdArg := do
   | "other" => return .other (← getStr j "tp")
   | k => throw s!"bad kind {k}"
 
-open TypeObj in
-/-- One top-level statement: a probe of `min(...)` or `max(...)` runs the `Bltin` model (the
-callee name is a builtin, whose lookup has no effect); any other statement runs as usual. -/
-def execTop (env : Env) (rt : Rt) (fr : Frame) (s : Stmt) : M Frame :=
-  match s with
-  | .probe tag (.call (.name n) args kw) =>
-    if n == "min" || n == "max" then do
-      let out ← tryM (do
-          let vs ← evalList env rt fr 100000 args
-          let kv ← evalKw env rt fr 100000 kw
-          let v ← (if n == "min" then builtinMin else builtinMax) rt vs kv
-          let w ← getW
-          let c := canon w 12 v
-          if (c.splitOn canonIntLimit).length > 1 then valueErr intStrLimitMsg
-          pure c)
-        (errText rt)
-      logEvent s!"{tag}={out}"
-      pure fr
-    else Prod.fst <$> execStmt env rt false 100000 fr s
-  | s => Prod.fst <$> execStmt env rt false 100000 fr s
-
-open TypeObj in
-def execTops (env : Env) (rt : Rt) : Frame → List Stmt → M Unit
-  | _, [] => pure ()
-  | fr, s :: rest => do
-    let fr ← execTop env rt fr s
-    execTops env rt fr rest
-
-open TypeObj in
-/-- `TypeObj.runScenario` with `execTops` for the top level. -/
-def runMinMaxScenario (codes : Array (List Stmt)) (main : List Stmt) : List String :=
-  let (w0, bi) := initialState
-  let setup : M Unit := do
-    let g ← alloc B.dict (.dict [])
-    match g with
-    | .obj ga =>
-      let env : Env := { codes := codes, builtins := bi, globals := ga }
-      let rt := rtOf (harnessExec env) harnessFuel
-      modW fun w => { w with curModule := some (.str "__main__") }
-      installExcFunctions env harnessExcFunctions
-      tryM (execTops env rt {} main) fun e => do
-        match e with
-        | .exc _ _ (some v) =>
-          let nm ← pyFormat rt (← rt.getAttr (.obj (typeOf (← getW) v)) "__name__") none
-          let s ← pyFormat rt v none
-          let w ← getW
-          logEvent s!"UNCAUGHT {(strOf w nm).getD ""}: {(strOf w s).getD ""}"
-        | e => raise e
-    | _ => pure ()
-  match setup w0 with
-  | .ok _ w => w.trace.reverse
-  | .err e w =>
-    let tail := match e with
-      | .fuel => "MODEL-FUEL"
-      | .gap site => s!"MODEL-GAP@{site}"
-      | .exc c m _ => s!"UNCAUGHT {tpName w c}: {m}"
-    (tail :: w.trace).reverse
-
 def run (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
   | "ord" => some do return encPy (fun v => toJson v.toInt) (builtinOrd (← getOrdArg j))
   | "chr" => some do return encPy (fun s => toJson s) (builtinChr (← getIndexArg j))
-  | "minmax" => some do
-    let codes ← (← (← field j "codes").getArr?).mapM fun b => do
-      (← b.getArr?).toList.mapM TypeObj.parseStmt
-    let main ← (← (← field j "main").getArr?).toList.mapM TypeObj.parseStmt
-    return Json.mkObj [("ok", toJson (runMinMaxScenario codes main))]
+  | "minmax" => some (Scenario.runJson (fun n =>
+      if n == "min" then some builtinMin else if n == "max" then some builtinMax else none) j)
   | _ => Rows.handler fn j
 
 def handler : Handler := run

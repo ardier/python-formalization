@@ -85,8 +85,9 @@ if bad:
 imports = re.findall(r"^import\s+(\S+)", src, re.M)
 if not imports or any(not m.startswith("PyLean.") for m in imports):
     sys.exit(f"imports must all be PyLean.*: {imports}")
-if any(m.startswith("PyLean.Bltin.Rows") for m in imports):
-    sys.exit("a row may not import another row")
+if any(m.startswith("PyLean.Bltin.Rows") or m in ("PyLean", "PyLean.All", "PyLean.Bltin", "PyLean.Bltin.Diff")
+       for m in imports):
+    sys.exit("a row may not import PyLean, PyLean.All, PyLean.Bltin, PyLean.Bltin.Diff or another row")
 if not re.search(rf"^namespace PyLean\.Bltin\.{camel}\s*$", src, re.M) or \
         not re.search(rf"^end PyLean\.Bltin\.{camel}\s*$", src, re.M):
     sys.exit(f"namespace must be PyLean.Bltin.{camel}")

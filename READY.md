@@ -1,0 +1,83 @@
+# Python/bltinmodule.c: round 1 (TM-0618)
+
+Branch `tharkun/contrib-bltinmodule` of the fork, from upstream main 2841f99f. New module `Bltin`
+(`lean/PyLean/Bltin.lean`, `lean/PyLean/Bltin/*.lean`, `difftest/bltin_diff.py`), wired with one line each in
+`lean/PyLean.lean`, `lean/PyLean/All.lean` and `lean/DiffMain.lean` (a new module has no other way in).
+`tools/qwen-pf/` (the Qwen pipeline) is `export-ignore` and is not part of an upstream PR.
+
+## Rows (the bar of coverage/REVIEW_PROMPT.md; the review itself is left to the independent reviewers)
+
+| row | Lean (mirror) | property / theorem | mirror | property | proven | difftest | tsv |
+|---|---|---|---|---|---|---|---|
+| builtin_ord (2233-2271) | `Bltin/Ord.lean` `builtinOrd` | `OrdValue`, `OrdChrInverse` | yes | yes | yes | STATUS_DIFF | modelled |
+| builtin_chr (790-811) | `Bltin/Ord.lean` `builtinChr` (over `asLongAndOverflow`, `fromOrdinal`, `unicodeCharChecked`) | `ChrValue`, `OrdChrInverse` | yes | yes | yes | STATUS_DIFF | modelled |
+| builtin_abs (368-372) | `Bltin/Obj.lean` `builtinAbs` = `PyNumber_Absolute` (TypeObj `pyNumberAbsolute`) | `AbsValue` | yes | yes | yes | STATUS_DIFF | modelled |
+| builtin_len (1998-2009) | `Bltin/Obj.lean` `builtinLen` (TypeObj `pyObjectSize`, `PyLong_FromSsize_t`) | `LenValue` | yes | yes | yes | STATUS_DIFF | modelled |
+| min_max (2045-2161) | `Bltin/MinMax.lean` `minMax`, `parseMinMaxKw`, `minMaxStep`, `minMaxArgs`, `minMaxIter` | `MinMaxFirstExtreme`, `MinMaxEdges` | yes | yes | yes | STATUS_DIFF | modelled |
+| builtin_min (2165-2168) | `builtinMin` | same | yes | yes | yes | STATUS_DIFF | modelled |
+| builtin_max (2182-2185) | `builtinMax` | same | yes | yes | yes | STATUS_DIFF | modelled |
+| builtin_sorted (2745-2773) | not this round | | | | | | todo |
+| filter/map/zip `_dealloc`, `_traverse` (6 rows) | | | | | | | excluded (`no-behaviour:`, the AGENTS.md GC/dealloc policy) |
+
+What each mirror covers, and where the C code's failure paths are:
+- `ord`: the three storage checks in C's order, the `size == 1` fall-through to the length `TypeError`
+  (`%zd`), `%.200s` of `tp_name` (cut at 200 UTF-8 bytes without splitting a character, TypeObj `trunc`).
+  Subclasses of str/bytes/bytearray are read by storage; the difftest gives them failing `__len__`/`__getitem__`.
+- `chr`: `PyLong_AsLongAndOverflow` (an int by its digits, anything else through `_PyNumber_Index`, whose
+  exception propagates), the overflow and `SIZEOF_INT < SIZEOF_LONG` clamps, `PyUnicode_FromOrdinal`.
+- `abs`, `len`: over TypeObj's world, so user `__abs__`/`__len__` run through `rt` and may raise, return a
+  non-int, a negative or a huge value; `LenValue` covers every one of those outcomes and the builtin
+  containers; `callBuiltin_abs`/`callBuiltin_len` prove the interpreter's `abs`/`len` are these functions.
+- `min_max`: keyword parse of `"|$OO:min"` as `vgetargskeywordsfast_impl` does it (count check, then the
+  first unexpected keyword with `_Py_CalculateSuggestions`' "Did you mean"), the no-argument and
+  default-with-positional errors, `PyObject_GetIter`, `keyfunc == None`, the loop with `PyIter_Next`,
+  `PyObject_CallOneArg(keyfunc)` and `PyObject_RichCompareBool(val, maxval, op)` each able to raise or
+  change the world, the tie rule (keep the earlier), and the empty/default ending.
+- `MinMaxFirstExtreme` is stated for any comparison that is a strict weak order without side effects
+  and any pure key (julia-in-lean's form): the result is the FIRST extreme argument, which is the
+  documented tie rule. It needs two or more positional arguments; the single-iterable form has
+  `MinMaxEdges` (empty, default, `iter()` failure) and the difftest, not yet a first-extreme theorem.
+
+Numbers (all inside `bern-run`, CPython 3.15.2 in bubblewrap): see NUMBERS in the lane folder.
+STATUS_NUMBERS
+
+## Tharkun receipts: import or keep
+
+F = fork branch `origin/tharkun/tm0604-lean-egglog` `lean/PyLean/`; N = `benchmarks/absint_equivalences/lean/` (TM-0604).
+
+| row | Tharkun receipt | import ours? | adapter / why not |
+|---|---|---|---|
+| ord, chr | F/Ordinal/Model.lean:19 `builtinChr`, :47 `builtinOrd`; users F/Tharkun/ContractBuiltinsMissing.lean:41,54, N/adapter.json:2038,2048 | yes | `Ordinal.builtinChr r = Bltin.builtinChr (.other (Long.ofInt <$> r))` (both are `chrSpec`); `Ordinal.builtinOrd x = Long.toInt <$> Bltin.builtinOrd (conv x)`, with `trunc 200 name = name` for `.other` (Ordinal takes the name already cut). `OrdChrInverse` is the ord-of-chr row. |
+| abs | F/BuiltinSeq/Model.lean:34 `builtinAbs : Int → Int`; ~25 int laws (IntegerLaws, Additional, SearchAndExtrema, ContractBuiltinsNumbers/Operator) | keep ours as the general semantics, Tharkun keeps its own | `AbsValue` conjunct 1 gives the same value for an int slot, but the receipts use a pure `Int` inside arithmetic (exact-int reading); switching would put every law inside a world. |
+| len | F/BuiltinSeq/Model.lean:20 `objectSize`, :27 `builtinLen`; ~90 rows (BytesOps, Str, StrOps, ListObservations, N/TharkunNative.lean:187-1231) | keep Tharkun's | Tharkun's input is an exact object with no `__len__` and no world; `LenValue` has no `bytes` conjunct (TypeObj's `callLen` has none). Adapter for lists/str/tuple: `LenValue` conjuncts 1-3. |
+| min, max | F/BuiltinCmp/Model.lean:21 `scan`, :26 `maximum`, :30 `extreme`; ~60 rows | keep Tharkun's for now | Tharkun compares exact ints (`longRichcompare`, pure, total) and returns `Int`; on a total order `FirstExtreme` implies its `maximum`/`minimum` for 2+ arguments. The one-iterable `extreme` needs the iterator lemma we do not have yet. |
+| sorted | F/BuiltinSeq/Model.lean:43, F/TypedSort, F/CollectionLengths/Props.lean:18 | n/a | no upstream model yet. |
+
+Any swap means regenerating N/adapter.json and N/statements.golden.
+
+## Rest of Python/bltinmodule.c (estimate)
+
+70 rows: 1 modelled before (`builtin___import___impl`), 7 here, 6 excluded here, 56 todo. The order and
+tiers are in `tools/qwen-pf/queue.tsv` (Qwen's queue):
+- tier 1-2 (16 rows: callable, repr, ascii, hash, id, format, divmod, pow, getattr/hasattr/setattr/delattr,
+  iter, next, isinstance, issubclass): one call into a TypeObj model each; ~0.5-1 h per row by hand.
+- tier 3-5 (10 rows: bin/oct/hex/round, all/any, cs_* and sum): LongObj formatting and Binary64; sum is
+  the big one (234 lines, int and float fast paths, compensated sum): ~1 day.
+- tier 6 (13 rows: filter/map/zip objects incl. strict zip, reduce/setstate): iterator objects in TypeObj; ~1-2 days.
+- tier 8-10 (17 rows: aiter/anext, dir/vars/globals/locals, print/input, compile/eval/exec,
+  __build_class__, update_bases, breakpoint, lazy import, _PyBuiltin_Init): need frame, I/O and compiler
+  models; several are honest exclusions or long projects.
+- builtin_sorted: `PySequence_List` + `list.sort`; TypeObj stubs `list.sort`, and ListSort's model is over
+  pure `Py` comparisons. A bridge (or a TypeObj `list.sort` over ListSort's fallible sort) is ~0.5 day.
+
+## The Qwen pipeline (tools/qwen-pf/, not for upstream)
+
+- `make-packet.py <row> <dir>`: TASK.md (the bar), source.c (3.15.2 lines and docstring), callees.md (where
+  each callee is modelled), row.tsv, examples/ (these rows), skeleton Row.lean and row_diff.py.
+- `accept.sh <row> <dir>`: static checks (forbidden tokens incl. elaboration-time code, imports, namespace,
+  pyFns only bltinmodule.c rows), install into `Bltin/Rows/`, lake build and Audit in bubblewrap,
+  difftest 50,000 + 20,000 cases on 3.15.2 in bubblewrap (>= 10,000 of the row's own fn), coverage row and
+  registry export, `check_coverage.py`, commit. Any failure restores the tree.
+- `run.sh`: the loop Qwen runs in (bwrap: packet read-write, built library, toolchain and CPython read-only).
+- `queue.tsv`: 61 rows in 10 tiers, small and self-contained first.
+- Dry run: STATUS_DRY

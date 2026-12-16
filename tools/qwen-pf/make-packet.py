@@ -28,7 +28,8 @@ TSV = ROOT / "coverage/methods/Python__bltinmodule.c.tsv"
 LEAN = ROOT / "lean/PyLean"
 EXAMPLES = ["lean/PyLean/Bltin.lean", "lean/PyLean/Bltin/Ord.lean", "lean/PyLean/Bltin/Obj.lean",
             "lean/PyLean/Bltin/MinMax.lean", "lean/PyLean/Bltin/MinMaxProps.lean",
-            "lean/PyLean/Bltin/Diff.lean", "difftest/bltin_diff.py", "difftest/common.py"]
+            "lean/PyLean/Bltin/Diff.lean", "lean/PyLean/Bltin/Scenario.lean", "difftest/bltin_diff.py", "difftest/common.py",
+            "difftest/typeobj_diff.py"]
 SKIP_CALLS = {"if", "while", "for", "switch", "return", "sizeof", "assert", "Py_INCREF", "Py_DECREF",
               "Py_XDECREF", "Py_XINCREF", "Py_CLEAR", "Py_SETREF", "Py_NewRef", "Py_XNewRef",
               "defined", "Py_UNUSED", "_PyCFunction_CAST"}
@@ -102,10 +103,22 @@ Check Lean with `pf-check.sh Row.lean` (elaborates it against the built library 
    if it is false of CPython, say so in a comment and state the true one.
 4. REGISTRY: `def entries : List Entry` with one entry per property; `pyFns` lists "{name}" and every
    other bltinmodule.c function the property covers; `source` cites the docstring line or the doc page.
-5. DIFFTEST: `def handler : Handler` answering `"fn": "{name}"` cases (and the `typeobj`-scenario
-   form if you use TypeObj, as examples/Diff.lean does for min/max), and `row_diff.py` generating
+5. DIFFTEST: `def handler : Handler` answering `"fn": "{name}"` cases, and `row_diff.py` generating
    edge-heavy cases (0, +-1, every boundary of every `if`, empty inputs, huge ints, objects whose
-   dunders raise or return the wrong type). The runner requires 50,000 cases with 0 mismatches.
+   dunders raise or return the wrong type). The runner requires 50,000 cases with 0 mismatches, at
+   least 10,000 of them with `"fn": "{name}"`.
+   For a model over `TypeObj`, a case can be a `typeobj` scenario (classes, instances, probes) in
+   which top-level probes of the builtin run your model:
+   `| "{name}" => some (Scenario.runJson (fun n => if n == "<python name>" then some <model> else none) j)`
+   with `import PyLean.Bltin.Scenario`, where `<model> : Rt -> List Val -> Kw -> M Val` (examples/Diff.lean
+   does this for min/max). `row_diff.py` then builds the scenario with `typeobj_diff.G` as
+   examples/bltin_diff.py's `fam_minmax` does, returns `{{"mod": "bltin", "fn": "{name}", "codes": ..,
+   "main": ..}}`, and its `run_python` calls `typeobj_diff.run_python(dict(case, fn="scenario"))`.
+   Smoke-test the Python side with `PYTHONPATH=examples python3.15 -c '...'` (the Lean side runs only
+   in the runner).
+
+Imports: any `PyLean.*` module except `PyLean`, `PyLean.All`, `PyLean.Bltin`, `PyLean.Bltin.Diff` and
+`PyLean.Bltin.Rows*` (they import the rows).
 
 Keep the namespace `PyLean.Bltin.{camel}` and the names `entries` and `handler`.
 """

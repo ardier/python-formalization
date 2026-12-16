@@ -2,7 +2,7 @@ import PyLean.Bltin.Obj
 import PyLean.TypeObj.ExcCore
 
 /-!
-`min` and `max`, Python/bltinmodule.c:2045-2185 of CPython 3.15.2, over the object model of
+`min` and `max`, Python/bltinmodule.c:2046-2185 of CPython 3.15.2, over the object model of
 `TypeObj`. Iteration, the key function and every comparison go through `rt`, so each may
 raise, return anything, or change the world, and the model follows C's order of calls.
 -/
@@ -74,7 +74,7 @@ def dropNoneKey : Option Val → Option Val
   | some .none => none
   | k => k
 
-/-- `min_max(args, nargs, kwnames, op)`, Python/bltinmodule.c:2045-2161. `op` is `Py_LT` for
+/-- `min_max(args, nargs, kwnames, op)`, Python/bltinmodule.c:2046-2161. `op` is `Py_LT` for
 `min` and `Py_GT` for `max`. -/
 def minMax (rt : Rt) (args : List Val) (kw : Kw) (op : CmpOp) : M Val := do
   let name := if op == .lt then "min" else "max"                       -- :2053

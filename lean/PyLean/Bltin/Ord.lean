@@ -31,7 +31,7 @@ inductive OrdArg where
 def ordBadLength (size : Nat) : PyExc :=
   .typeError s!"ord() expected a character, but string of length {size} found"
 
-/-- `builtin_ord`, Python/bltinmodule.c:2233-2271. A failed `size == 1` test falls through
+/-- `builtin_ord`, Python/bltinmodule.c:2233-2273. A failed `size == 1` test falls through
 to :2268. The result is `PyLong_FromLong` (Objects/longobject.c:405-409, `PYLONG_FROM_INT`
 at :370-401), modelled by `fromCInt`. -/
 def builtinOrd : OrdArg → Py Long
@@ -123,7 +123,7 @@ theorem chr_int (i : Int) : builtinChr (.int (Long.ofInt i)) = chrSpec i := by
       · rfl
   · unfold chrSpec
     rw [if_neg (by omega)]
-    split <;> split <;> rfl
+    split <;> (try split) <;> first | rfl | (exfalso; omega)
 
 theorem chrValue_proven : ChrValue :=
   ⟨chr_int, fun i => chr_int i, fun _ => rfl⟩
