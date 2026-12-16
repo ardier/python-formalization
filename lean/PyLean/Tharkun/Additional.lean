@@ -370,4 +370,57 @@ theorem intBuiltinsMaxMinAbsorb_proven : IntBuiltinsMaxMinAbsorb := by
   rw [h2]
   split <;> split <;> omega
 
+/-- int-builtins:max-minus-min -/
+def IntBuiltinsMaxMinusMin : Prop :=
+  ∀ (x : Int) (y : Int),
+    ((BuiltinCmp.maximum x y []) - (BuiltinCmp.scan false x [y])) = (BuiltinSeq.builtinAbs (x - y))
+
+theorem intBuiltinsMaxMinusMin_proven : IntBuiltinsMaxMinusMin := by
+  intro x y
+  have hmax : BuiltinCmp.maximum x y [] = max x y := BuiltinCmp.extrema_proven.1 x y
+  have hmin : BuiltinCmp.scan false x [y] = min x y := by
+    simp only [BuiltinCmp.scan, BuiltinCmp.better_eq, Bool.false_eq_true, ↓reduceIte, Int.min_def]
+    by_cases h : y < x
+    · rw [ite_eq_left (decide_eq_true_eq.mpr h), ite_eq_right (by omega)]
+    · rw [ite_eq_right (by simpa using h), ite_eq_left (by omega)]
+  rw [hmax, hmin, BuiltinSeq.absExact_proven]
+  by_cases h : x ≤ y
+  · rw [Int.max_eq_right h, Int.min_eq_left h]
+    have h' : (0 : Int) ≤ y - x := by omega
+    rw [show x - y = -(y - x) by omega, Int.natAbs_neg, Int.natAbs_of_nonneg h']
+  · have h' : (0 : Int) ≤ x - y := by omega
+    rw [Int.max_eq_left (by omega), Int.min_eq_right (by omega), Int.natAbs_of_nonneg h']
+
+/-- int-builtins:max-neg -/
+def IntBuiltinsMaxNeg : Prop :=
+  ∀ (x : Int) (y : Int),
+    (BuiltinCmp.maximum (-x) (-y) []) = (-(BuiltinCmp.scan false x [y]))
+
+theorem intBuiltinsMaxNeg_proven : IntBuiltinsMaxNeg := by
+  intro x y
+  simp only [BuiltinCmp.maximum, BuiltinCmp.scan, BuiltinCmp.better_eq, Bool.false_eq_true,
+    ↓reduceIte, decide_eq_true_eq]
+  split <;> omega
+
+/-- int-builtins:min-assoc-absorb -/
+def IntBuiltinsMinAssocAbsorb : Prop :=
+  ∀ (x : Int) (y : Int),
+    BuiltinCmp.scan false (BuiltinCmp.scan false x [y]) [x] = BuiltinCmp.scan false x [y]
+
+theorem intBuiltinsMinAssocAbsorb_proven : IntBuiltinsMinAssocAbsorb := by
+  intro x y
+  simp only [PyLean.BuiltinCmp.scan, PyLean.BuiltinCmp.better_eq]
+  split <;> simp_all <;> omega
+
+/-- int-builtins:min-max-absorb -/
+def IntBuiltinsMinMaxAbsorb : Prop :=
+  ∀ (x : Int) (y : Int),
+    BuiltinCmp.scan false (BuiltinCmp.maximum x y []) [y] = y
+
+theorem intBuiltinsMinMaxAbsorb_proven : IntBuiltinsMinMaxAbsorb := by
+  intro x y
+  simp only [BuiltinCmp.extrema_proven.1, BuiltinCmp.scan, BuiltinCmp.better_eq,
+    Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
+  split <;> omega
+
 end PyLean.Tharkun
