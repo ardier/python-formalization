@@ -1,4 +1,5 @@
 import PyLean.Registry
+import PyLean.Tharkun.Additional
 import PyLean.Tharkun.SearchAndExtrema
 import PyLean.Tharkun.IntegerLaws
 import PyLean.Tharkun.IntRelations
@@ -35,6 +36,121 @@ open PyLean.Registry
 set_option maxRecDepth 8192
 
 def entries : List Entry := [
+  { id := "tharkun-strwindows-find-below-rfind", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["str.find", "str.rfind"]
+    statement := "On the catalogue premises, s.find(t) <= s.rfind(t)"
+    source := "Tharkun catalogue strwindows:find-below-rfind"
+    status := .proven, prop := ``StrwindowsFindBelowRfind, thm := some ``strwindowsFindBelowRfind_proven },
+  { id := "tharkun-strwindows-split-rsplit-agree", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["str.split", "str.rsplit", "len"]
+    statement := "On the catalogue premises, s.split(sep) == s.rsplit(sep)"
+    source := "Tharkun catalogue strwindows:split-rsplit-agree"
+    status := .proven, prop := ``StrwindowsSplitRsplitAgree, thm := some ``strwindowsSplitRsplitAgree_proven },
+  { id := "tharkun-contract-builtins-builtins-len-nonneg-plain-list", pyFile := "Objects/listobject.c"
+    pyFns := ["len"]
+    statement := "On the catalogue premises, len(xs) >= 0"
+    source := "Tharkun catalogue contract-builtins-builtins:len-nonneg-plain-list"
+    status := .proven, prop := ``ContractBuiltinsBuiltinsLenNonnegPlainList, thm := some ``contractBuiltinsBuiltinsLenNonnegPlainList_proven },
+  { id := "tharkun-seq-terms-len-nonneg-int", pyFile := "Objects/listobject.c"
+    pyFns := ["len"]
+    statement := "On the catalogue premises, len(xs) >= 0"
+    source := "Tharkun catalogue seq-terms:len-nonneg-int"
+    status := .proven, prop := ``SeqTermsLenNonnegInt, thm := some ``seqTermsLenNonnegInt_proven },
+  { id := "tharkun-seq-terms-len-nonneg-str", pyFile := "Objects/listobject.c"
+    pyFns := ["len"]
+    statement := "On the catalogue premises, len(xs) >= 0"
+    source := "Tharkun catalogue seq-terms:len-nonneg-str"
+    status := .proven, prop := ``SeqTermsLenNonnegStr, thm := some ``seqTermsLenNonnegStr_proven },
+  { id := "tharkun-seq-terms-tuple-len-nonneg-int", pyFile := "Objects/tupleobject.c"
+    pyFns := ["len"]
+    statement := "On the catalogue premises, len(t) >= 0"
+    source := "Tharkun catalogue seq-terms:tuple-len-nonneg-int"
+    status := .proven, prop := ``SeqTermsTupleLenNonnegInt, thm := some ``seqTermsTupleLenNonnegInt_proven },
+  { id := "tharkun-seq-terms-tuple-len-nonneg-str", pyFile := "Objects/tupleobject.c"
+    pyFns := ["len"]
+    statement := "On the catalogue premises, len(t) >= 0"
+    source := "Tharkun catalogue seq-terms:tuple-len-nonneg-str"
+    status := .proven, prop := ``SeqTermsTupleLenNonnegStr, thm := some ``seqTermsTupleLenNonnegStr_proven },
+  { id := "tharkun-iter-builtins-reversed-list-length", pyFile := "Objects/listobject.c"
+    pyFns := ["len", "list", "reversed"]
+    statement := "On the catalogue premises, len(list(reversed(xs))) == len(xs)"
+    source := "Tharkun catalogue iter-builtins:reversed-list-length"
+    status := .proven, prop := ``IterBuiltinsReversedListLength, thm := some ``iterBuiltinsReversedListLength_proven },
+  { id := "tharkun-math-gcd-zero", pyFile := "Modules/mathmodule.c"
+    pyFns := ["math.gcd", "abs"]
+    statement := "On the catalogue premises, math.gcd(a, 0) == abs(a)"
+    source := "Tharkun catalogue math:gcd-zero"
+    status := .proven, prop := ``MathGcdZero, thm := some ``mathGcdZero_proven },
+  { id := "tharkun-int-bounds-square-nonneg", pyFile := "Objects/longobject.c"
+    pyFns := ["long_mul"]
+    statement := "On the catalogue premises, x * x >= 0"
+    source := "Tharkun catalogue int-bounds:square-nonneg"
+    status := .proven, prop := ``IntBoundsSquareNonneg, thm := some ``intBoundsSquareNonneg_proven },
+  { id := "tharkun-int-bounds-floordiv-le-self", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, x // m <= x"
+    source := "Tharkun catalogue int-bounds:floordiv-le-self"
+    status := .proven, prop := ``IntBoundsFloordivLeSelf, thm := some ``intBoundsFloordivLeSelf_proven },
+  { id := "tharkun-int-bounds-floordiv-mono", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, a // m <= b // m"
+    source := "Tharkun catalogue int-bounds:floordiv-mono"
+    status := .proven, prop := ``IntBoundsFloordivMono, thm := some ``intBoundsFloordivMono_proven },
+  { id := "tharkun-int-ops-div-self", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, x // x == 1"
+    source := "Tharkun catalogue int-ops:div-self"
+    status := .proven, prop := ``IntOpsDivSelf, thm := some ``intOpsDivSelf_proven },
+  { id := "tharkun-int-ops-mod-self", pyFile := "Objects/longobject.c"
+    pyFns := ["operator.mod"]
+    statement := "On the catalogue premises, x % x == 0"
+    source := "Tharkun catalogue int-ops:mod-self"
+    status := .proven, prop := ``IntOpsModSelf, thm := some ``intOpsModSelf_proven },
+  { id := "tharkun-int-ops-mul-div-cancel", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, (x * y) // y == x"
+    source := "Tharkun catalogue int-ops:mul-div-cancel"
+    status := .proven, prop := ``IntOpsMulDivCancel, thm := some ``intOpsMulDivCancel_proven },
+  { id := "tharkun-int-ops-mul-mod-zero", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, (x * y) % y == 0"
+    source := "Tharkun catalogue int-ops:mul-mod-zero"
+    status := .proven, prop := ``IntOpsMulModZero, thm := some ``intOpsMulModZero_proven },
+  { id := "tharkun-int-ops-floordiv-double-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, (-x) // (-y) == x // y"
+    source := "Tharkun catalogue int-ops:floordiv-double-neg"
+    status := .proven, prop := ``IntOpsFloordivDoubleNeg, thm := some ``intOpsFloordivDoubleNeg_proven },
+  { id := "tharkun-int-ops-mod-double-neg", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, (-x) % (-y) == -(x % y)"
+    source := "Tharkun catalogue int-ops:mod-double-neg"
+    status := .proven, prop := ``IntOpsModDoubleNeg, thm := some ``intOpsModDoubleNeg_proven },
+  { id := "tharkun-int-bounds-floordiv-lower", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, (x // y) * y <= x"
+    source := "Tharkun catalogue int-bounds:floordiv-lower"
+    status := .proven, prop := ``IntBoundsFloordivLower, thm := some ``intBoundsFloordivLower_proven },
+  { id := "tharkun-int-bounds-floordiv-upper", pyFile := "Objects/longobject.c"
+    pyFns := ["divmod"]
+    statement := "On the catalogue premises, x < ((x // y) + 1) * y"
+    source := "Tharkun catalogue int-bounds:floordiv-upper"
+    status := .proven, prop := ``IntBoundsFloordivUpper, thm := some ``intBoundsFloordivUpper_proven },
+  { id := "tharkun-int-bounds-half-lt-self", pyFile := "Objects/longobject.c"
+    pyFns := ["long_mul"]
+    statement := "On the catalogue premises, (n - 1) // 2 < n"
+    source := "Tharkun catalogue int-bounds:half-lt-self"
+    status := .proven, prop := ``IntBoundsHalfLtSelf, thm := some ``intBoundsHalfLtSelf_proven },
+  { id := "tharkun-int-builtins-abs-max-min", pyFile := "Python/bltinmodule.c"
+    pyFns := ["abs", "max", "min"]
+    statement := "On the catalogue premises, abs(x - y) == max(x, y) - min(x, y)"
+    source := "Tharkun catalogue int-builtins:abs-max-min"
+    status := .proven, prop := ``IntBuiltinsAbsMaxMin, thm := some ``intBuiltinsAbsMaxMin_proven },
+  { id := "tharkun-int-builtins-abs-max-neg", pyFile := "Python/bltinmodule.c"
+    pyFns := ["max", "abs"]
+    statement := "On the catalogue premises, max(-x, x) == abs(x)"
+    source := "Tharkun catalogue int-builtins:abs-max-neg"
+    status := .proven, prop := ``IntBuiltinsAbsMaxNeg, thm := some ``intBuiltinsAbsMaxNeg_proven },
   { id := "tharkun-strsearch-zfill-length", pyFile := "Objects/unicodeobject.c"
     pyFns := ["str.zfill"]
     statement := "On the catalogue premises, len(s.zfill(width)) == max(len(s), width)"
