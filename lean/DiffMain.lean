@@ -38,7 +38,8 @@ def handlers : List (String × Handler) := [
   ("bytecode", PyLean.Bytecode.handler),
   ("pygrammar", PyLean.PyGrammar.handler),
   ("textlibs", PyLean.TextLibs.handler),
-  ("corelibs", PyLean.CoreLibs.handler)
+  ("corelibs", PyLean.CoreLibs.handler),
+  ("bltin", PyLean.Bltin.handler)
 ]
 
 def runCase (j : Json) : Except String Json := do
