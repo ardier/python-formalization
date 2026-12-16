@@ -6028,3 +6028,10 @@ warn-repr-spec	proven	Lib/_py_warnings.py	catch_warnings.__repr__
 warn-catch-restores	proven	Lib/_py_warnings.py	catch_warnings.__init__,catch_warnings.__enter__,catch_warnings.__exit__,_Context.__init__,_Context.copy,_new_context,_set_context,_get_context,_get_filters,_GlobalContext._filters
 warn-catch-enter-atomic	refuted	Lib/_py_warnings.py	catch_warnings.__enter__
 warn-record-captures	proven	Lib/_py_warnings.py	_showwarnmsg,_showwarnmsg_impl,_Context._record_warning,catch_warnings.__enter__,_new_context,_set_context
+bltin-ord-value	proven	Python/bltinmodule.c	builtin_ord
+bltin-chr-value	proven	Python/bltinmodule.c	builtin_chr
+bltin-ord-chr-inverse	proven	Python/bltinmodule.c	builtin_ord,builtin_chr
+bltin-abs-value	proven	Python/bltinmodule.c	builtin_abs
+bltin-len-value	proven	Python/bltinmodule.c	builtin_len
+bltin-minmax-first-extreme	proven	Python/bltinmodule.c	min_max,builtin_min,builtin_max
+bltin-minmax-edges	proven	Python/bltinmodule.c	min_max,builtin_min,builtin_max
