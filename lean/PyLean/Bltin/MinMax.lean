@@ -31,22 +31,25 @@ def parseMinMaxKw (name : String) (kw : Kw) : M (Option Val × Option Val) := do
     | none => typeErr s!"invalid keyword argument for {name}()"
   pure (keyfunc, defaultval)
 
-/-- One pass of the loop body, :2103-2133, after `item` is fetched. `best` is
+/-- `val`, :2105-2115: `PyObject_CallOneArg(keyfunc, item)`, or the item itself without a key. -/
+def keyCall (rt : Rt) (keyfunc : Option Val) (item : Val) : M Val :=
+  match keyfunc with
+  | some f => rt.call f [item] []
+  | none => pure item
+
+/-- One pass of the loop body, :2105-2135, after `item` is fetched. `best` is
 `(maxitem, maxval)`, `none` while both are `NULL`. -/
 def minMaxStep (rt : Rt) (keyfunc : Option Val) (op : CmpOp) (item : Val)
     (best : Option (Val × Val)) : M (Option (Val × Val)) := do
-  -- :2103-2111: `PyObject_CallOneArg(keyfunc, item)`, or the item itself.
-  let val ← match keyfunc with
-    | some f => rt.call f [item] []
-    | none => pure item
+  let val ← keyCall rt keyfunc item                 -- :2105-2115
   match best with
-  | none => pure (some (item, val))                -- :2114-2117
+  | none => pure (some (item, val))                -- :2117-2121
   | some (maxitem, maxval) =>
-    -- :2120-2131: `PyObject_RichCompareBool(val, maxval, op)`; a tie keeps the earlier item.
+    -- :2122-2135: `PyObject_RichCompareBool(val, maxval, op)`; a tie keeps the earlier item.
     if ← richCompareBool rt val maxval op then pure (some (item, val))
     else pure (some (maxitem, maxval))
 
-/-- The loop over the positional arguments, :2087-2092 (`it == NULL`). -/
+/-- The loop over the positional arguments, :2088-2094 (`it == NULL`). -/
 def minMaxArgs (rt : Rt) (keyfunc : Option Val) (op : CmpOp) :
     List Val → Option (Val × Val) → M (Option (Val × Val))
   | [], best => pure best
@@ -54,7 +57,7 @@ def minMaxArgs (rt : Rt) (keyfunc : Option Val) (op : CmpOp) :
     let best ← minMaxStep rt keyfunc op item best
     minMaxArgs rt keyfunc op rest best
 
-/-- The loop over the iterator, :2093-2101: `PyIter_Next`; an exception from it fails, the end
+/-- The loop over the iterator, :2095-2103: `PyIter_Next`; an exception from it fails, the end
 breaks. The fuel bounds the number of items; running out is not a Python outcome. -/
 def minMaxIter (rt : Rt) (keyfunc : Option Val) (op : CmpOp) (it : Val) :
     Nat → Option (Val × Val) → M (Option (Val × Val))
@@ -66,7 +69,7 @@ def minMaxIter (rt : Rt) (keyfunc : Option Val) (op : CmpOp) (it : Val) :
       let best ← minMaxStep rt keyfunc op item best
       minMaxIter rt keyfunc op it fuel best
 
-/-- `if (keyfunc == Py_None) keyfunc = NULL;`, :2080-2082. -/
+/-- `if (keyfunc == Py_None) keyfunc = NULL;`, :2081-2083. -/
 def dropNoneKey : Option Val → Option Val
   | some .none => none
   | k => k
@@ -74,22 +77,22 @@ def dropNoneKey : Option Val → Option Val
 /-- `min_max(args, nargs, kwnames, op)`, Python/bltinmodule.c:2045-2161. `op` is `Py_LT` for
 `min` and `Py_GT` for `max`. -/
 def minMax (rt : Rt) (args : List Val) (kw : Kw) (op : CmpOp) : M Val := do
-  let name := if op == .lt then "min" else "max"                       -- :2052
+  let name := if op == .lt then "min" else "max"                       -- :2053
   match args with
-  | [] => typeErr s!"{name} expected at least 1 argument, got 0"        -- :2055-2058
+  | [] => typeErr s!"{name} expected at least 1 argument, got 0"        -- :2056-2059
   | first :: _ =>
-  let (keyfunc, defaultval) ←                                          -- :2060-2063
+  let (keyfunc, defaultval) ←                                          -- :2061-2064
     if kw.isEmpty then pure (none, none) else parseMinMaxKw name kw
-  let positional := args.length > 1                                     -- :2065
-  if positional && defaultval.isSome then                               -- :2066-2071
+  let positional := args.length > 1                                     -- :2066
+  if positional && defaultval.isSome then                               -- :2067-2072
     typeErr s!"Cannot specify a default for {name}() with multiple positional arguments"
-  let it ← if positional then pure none                                 -- :2073-2078
-    else some <$> rt.getIter first
-  let keyfunc := dropNoneKey keyfunc                                    -- :2080-2082
-  let best ← match it with                                              -- :2086-2133
+  let it ← if positional then pure none                                 -- :2074-2079
+    else do let i ← rt.getIter first; pure (some i)
+  let keyfunc := dropNoneKey keyfunc                                    -- :2081-2083
+  let best ← match it with                                              -- :2087-2136
     | none => minMaxArgs rt keyfunc op args none
     | some it => minMaxIter rt keyfunc op it iterFuel none
-  match best with                                                       -- :2135-2147
+  match best with                                                       -- :2138-2150
   | some (maxitem, _) => pure maxitem
   | none =>
     match defaultval with

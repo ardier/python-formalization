@@ -31,7 +31,6 @@ theorem callBuiltin_abs (rt : Rt) (self : Option Val) (o : Val) (kw : Kw) (owner
       (checkBuiltinArgs .abs self [o] kw owner >>= fun _ => builtinAbs rt o) := by
   funext w
   simp only [callBuiltin, builtinAbs, M.bind_app, getW_app]
-  split <;> rfl
 
 theorem callBuiltin_len (rt : Rt) (self : Option Val) (o : Val) (kw : Kw) (owner : Option Addr) :
     callBuiltin rt .len self [o] kw owner =
@@ -87,7 +86,7 @@ is; `TypeError` for a type with neither length slot. -/
 def LenValue : Prop :=
   ∀ (rt : Rt) (o : Val) (w : World),
     (∀ s, slotIn w o .sq_length = some (.c .str) → strOf w o = some s →
-      builtinLen rt o w = .ok (.int s.length) w) ∧
+      builtinLen rt o w = .ok (.int s.toList.length) w) ∧
     (∀ xs, slotIn w o .sq_length = some (.c .tuple) → tupleOf w o = some xs →
       builtinLen rt o w = .ok (.int xs.length) w) ∧
     (∀ xs, slotIn w o .sq_length = some (.c .list) → listOf w o = some xs →
@@ -117,19 +116,27 @@ theorem lenValue_proven : LenValue := by
   · intro xs hs hv; simp [builtinLen, pyObjectSize, callLen, hs, hv]
   · intro es hs hm hv; simp [builtinLen, pyObjectSize, pyMappingSize, callLen, hs, hm, hv]
   · intro hs r w₁ hc n hn
-    simp only [builtinLen, pyObjectSize, callLen, slotSqLength, numberAsSsize, pyNumberIndex,
-      numberIndex, hs, hc, hn, M.bind_app, getW_app, pure_app, Option.getD_some, inSsize,
-      PyLean.ssizeMin]
-    by_cases h0 : n < 0
-    · simp [h0]
-    · by_cases h1 : n ≤ PyLean.ssizeMax
-      · simp [h0, h1]; omega
-      · simp [h0, h1]; omega
+    have base : ∀ x, (if n < 0 then (valueErr "__len__() should return >= 0" : M Val) w₁
+          else if n ≤ PyLean.ssizeMax then .ok (.int n) w₁
+          else (overflowErr s!"cannot fit '{trunc 200 (typeName w₁ r)}' into an index-sized integer" : M Val) w₁) = x →
+        builtinLen rt o w = x := by
+      intro x hx
+      subst hx
+      by_cases h0 : n < 0
+      · simp [builtinLen, pyObjectSize, callLen, slotSqLength, numberIndex, hs, hc, hn, h0, valueErr, raiseC]
+      · have h2 : (-9223372036854775808 : Int) ≤ n := by omega
+        have h3 : -(2 ^ 63 : Int) ≤ n := by omega
+        by_cases h1 : n ≤ PyLean.ssizeMax
+        · simp [builtinLen, pyObjectSize, callLen, slotSqLength, numberAsSsize, pyNumberIndex,
+            numberIndex, hs, hc, hn, h0, h1, h2, h3, inSsize, PyLean.ssizeMin]
+        · simp [builtinLen, pyObjectSize, callLen, slotSqLength, numberAsSsize, pyNumberIndex,
+            numberIndex, hs, hc, hn, h0, h1, h2, h3, inSsize, PyLean.ssizeMin, overflowErr, raiseC]
+    exact base _ rfl
   · intro hs r w₁ hc hn hi
-    simp [builtinLen, pyObjectSize, callLen, slotSqLength, numberIndex, hs, hc, hn, hi]
+    simp [builtinLen, pyObjectSize, callLen, slotSqLength, numberIndex, hs, hc, hn, hi, typeErr, raiseC]
   · intro hs e w₁ hc
     simp [builtinLen, pyObjectSize, callLen, slotSqLength, hs, hc]
   · intro hs hm
-    simp [builtinLen, pyObjectSize, pyMappingSize, hs, hm]
+    simp [builtinLen, pyObjectSize, pyMappingSize, hs, hm, typeErr, raiseC]
 
 end PyLean.Bltin

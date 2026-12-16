@@ -1,0 +1,62 @@
+order	row	line	endline	tier	stage	note
+1	builtin_callable	527	531	1	model	one call into a modelled TypeObj/abstract.c function, METH_O
+2	builtin_repr	2674	2678	1	model	one call into a modelled TypeObj/abstract.c function, METH_O
+3	builtin_ascii	487	491	1	model	one call into a modelled TypeObj/abstract.c function, METH_O
+4	builtin_hash	1864	1873	1	model	one call into a modelled TypeObj/abstract.c function, METH_O
+5	builtin_id_impl	1424	1435	1	model	one call into a modelled TypeObj/abstract.c function, METH_O
+6	builtin_format_impl	773	777	1	model	one call into a modelled TypeObj/abstract.c function, METH_O
+7	builtin_divmod_impl	1016	1020	1	model	one call into a modelled TypeObj/abstract.c function, METH_O
+8	builtin_pow_impl	2291	2296	1	model	one call into a modelled TypeObj/abstract.c function, METH_O
+9	builtin_hasattr_impl	1390	1403	2	model	attribute builtins over TypeObj (getattr/setattr/delattr/hasattr), iter/next
+10	builtin_getattr	1315	1334	2	model	attribute builtins over TypeObj (getattr/setattr/delattr/hasattr), iter/next
+11	builtin_setattr_impl	1816	1823	2	model	attribute builtins over TypeObj (getattr/setattr/delattr/hasattr), iter/next
+12	builtin_delattr_impl	1839	1846	2	model	attribute builtins over TypeObj (getattr/setattr/delattr/hasattr), iter/next
+13	builtin_iter	1898	1914	2	model	attribute builtins over TypeObj (getattr/setattr/delattr/hasattr), iter/next
+14	builtin_next	1761	1793	2	model	attribute builtins over TypeObj (getattr/setattr/delattr/hasattr), iter/next
+15	builtin_isinstance_impl	3130	3140	2	model	attribute builtins over TypeObj (getattr/setattr/delattr/hasattr), iter/next
+16	builtin_issubclass_impl	3158	3168	2	model	attribute builtins over TypeObj (getattr/setattr/delattr/hasattr), iter/next
+17	builtin_bin	507	511	3	model	number formatting via LongObj (changed-in-3.15); changed-in-3.15:
+18	builtin_oct	2210	2214	3	model	number formatting via LongObj (changed-in-3.15); changed-in-3.15:
+19	builtin_hex	1889	1893	3	model	number formatting via LongObj (changed-in-3.15); changed-in-3.15:
+20	builtin_round_impl	2695	2712	3	model	number formatting via LongObj (changed-in-3.15)
+21	builtin_all	386	421	4	model	loops over an iterator
+22	builtin_any	435	470	4	model	loops over an iterator
+23	cs_from_double	2832	2835	5	model	compensated float sum (Binary64) and sum
+24	cs_add	2838	2848	5	model	compensated float sum (Binary64) and sum
+25	cs_to_double	2851	2860	5	model	compensated float sum (Binary64) and sum
+26	builtin_sum_impl	2878	3111	5	model	compensated float sum (Binary64) and sum
+27	filter_new	569	598	6	model	iterator objects filter/map/zip
+28	filter_vectorcall	601	630	6	model	iterator objects filter/map/zip
+29	filter_next	652	685	6	model	iterator objects filter/map/zip
+30	filter_reduce	688	692	6	model	iterator objects filter/map/zip
+31	map_new	1450	1504	6	model	iterator objects filter/map/zip
+32	map_vectorcall	1507	1549	6	model	iterator objects filter/map/zip
+33	map_next	1571	1659	6	model	iterator objects filter/map/zip
+34	map_reduce	1662	1680	6	model	iterator objects filter/map/zip
+35	map_setstate	1685	1694	6	model	iterator objects filter/map/zip
+36	zip_new	3181	3245	6	model	iterator objects filter/map/zip
+37	zip_next	3267	3355	6	model	iterator objects filter/map/zip
+38	zip_reduce	3358	3366	6	model	iterator objects filter/map/zip; changed-in-3.15:
+39	zip_setstate	3369	3378	6	model	iterator objects filter/map/zip
+40	filter_dealloc	633	640	7	done-excluded	policy exclusions (no-behaviour: GC traversal / dealloc)
+41	filter_traverse	643	649	7	done-excluded	policy exclusions (no-behaviour: GC traversal / dealloc)
+42	map_dealloc	1552	1559	7	done-excluded	policy exclusions (no-behaviour: GC traversal / dealloc)
+43	map_traverse	1562	1568	7	done-excluded	policy exclusions (no-behaviour: GC traversal / dealloc)
+44	zip_dealloc	3248	3255	7	done-excluded	policy exclusions (no-behaviour: GC traversal / dealloc)
+45	zip_traverse	3258	3264	7	done-excluded	policy exclusions (no-behaviour: GC traversal / dealloc)
+46	builtin_aiter	1936	1940	8	model	async iteration
+47	builtin_anext_impl	1958	1985	8	model	async iteration
+48	builtin_dir	982	989	9	model	frames and namespaces (need a frame model)
+49	builtin_vars	2778	2810	9	model	frames and namespaces (need a frame model)
+50	builtin_globals_impl	1356	1374	9	model	frames and namespaces (need a frame model)
+51	builtin_locals_impl	2024	2042	9	model	frames and namespaces (need a frame model)
+52	builtin_print_impl	2316	2400	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15:
+53	builtin_input_impl	2420	2659	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15:
+54	builtin_breakpoint	534	549	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15:
+55	builtin_compile_impl	844	978	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15:
+56	builtin_eval_impl	1041	1143	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15:
+57	builtin_exec_impl	1167	1310	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15:
+58	update_bases	29	98	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope
+59	builtin___build_class__	102	247	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15:
+60	builtin___lazy_import___impl	307	356	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15: new function
+61	_PyBuiltin_Init	3522	3596	10	model	I/O, compile, exec, class building, bootstrap: hard or out of scope; changed-in-3.15:

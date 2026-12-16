@@ -41,8 +41,7 @@ def pickFold (gt : Val → Val → Bool) (k : Val → Val) : List Val → Option
   | x :: xs, some (m, mv) => pickFold gt k xs (if gt (k x) mv then some (x, k x) else some (m, mv))
 
 theorem minMaxArgs_pure (rt : Rt) (keyfunc : Option Val) (op : CmpOp) (gt : Val → Val → Bool)
-    (k : Val → Val) (hk : ∀ x w, (match keyfunc with
-      | some f => rt.call f [x] [] | none => (pure x : M Val)) w = .ok (k x) w)
+    (k : Val → Val) (hk : ∀ x w, keyCall rt keyfunc x w = .ok (k x) w)
     (hc : ∀ a b w, richCompareBool rt a b op w = .ok (gt a b) w) :
     ∀ (l : List Val) (b : Option (Val × Val)) (w : World),
       minMaxArgs rt keyfunc op l b w = .ok (pickFold gt k l b) w := by
@@ -63,8 +62,8 @@ theorem minMaxArgs_pure (rt : Rt) (keyfunc : Option Val) (op : CmpOp) (gt : Val 
 /-- The invariant of the fold: the pick is an item, no item's key is above its key, and every
 item before it has a key below its key. -/
 def FirstExtreme (gt : Val → Val → Bool) (k : Val → Val) (l : List Val) (r : Val) : Prop :=
-  ∃ i, l[i]? = some r ∧ (∀ y ∈ l, gt (k y) (k r) = false) ∧
-    ∀ j y, j < i → l[j]? = some y → gt (k r) (k y) = true
+  ∃ i : Nat, l[i]? = some r ∧ (∀ y ∈ l, gt (k y) (k r) = false) ∧
+    ∀ (j : Nat) y, j < i → l[j]? = some y → gt (k r) (k y) = true
 
 theorem pickFold_first (gt : Val → Val → Bool) (k : Val → Val) (h : StrictWeak gt) :
     ∀ (xs pre : List Val) (r : Val), FirstExtreme gt k pre r →
@@ -134,11 +133,10 @@ theorem minMaxFirstExtreme_proven : MinMaxFirstExtreme := by
     cases keyfunc with
     | none => rfl
     | some f => cases f <;> simp_all [KeyIs, dropNoneKey]
-  have hk' : ∀ x w, (match dropNoneKey keyfunc with
-      | some f => rt.call f [x] [] | none => (pure x : M Val)) w = .ok (k x) w := by
+  have hk' : ∀ x w, keyCall rt (dropNoneKey keyfunc) x w = .ok (k x) w := by
     rw [hd]
     cases keyfunc with
-    | none => intro x w; simp only [KeyIs] at hk; simp [hk]
+    | none => intro x w; simp only [KeyIs] at hk; simp [keyCall, hk]
     | some f => intro x w; exact hk.2 x w
   have hloop := minMaxArgs_pure rt (dropNoneKey keyfunc) op gt k hk' hc (a :: b :: rest) none w
   obtain ⟨r, hr, hfirst⟩ := pickFold_first gt k hs (b :: rest) [a] a
@@ -148,10 +146,10 @@ theorem minMaxFirstExtreme_proven : MinMaxFirstExtreme := by
   rw [hp] at hloop
   cases keyfunc with
   | none =>
-    simp only [minMax, keyKw, List.isEmpty_nil, ite_true, M.bind_app, pure_app] at hloop ⊢
+    simp only [minMax, keyKw, List.isEmpty_nil, ite_true, M.bind_app, M.pure_app] at hloop ⊢
     simp [hloop]
   | some f =>
-    simp only [minMax, keyKw, parseMinMaxKw, M.bind_app, pure_app] at hloop ⊢
+    simp only [minMax, keyKw, parseMinMaxKw, M.bind_app, M.pure_app] at hloop ⊢
     simp [List.lookup, hloop]
 
 /-- The failure and empty paths of `min_max`, for every runtime and world: no argument is a
@@ -174,14 +172,25 @@ def MinMaxEdges : Prop :=
 theorem minMaxEdges_proven : MinMaxEdges := by
   intro rt op w
   refine ⟨?_, ?_, ?_, ?_⟩
-  · simp [minMax]
+  · simp [minMax, typeErr, raiseC]
   · intro a b rest d
-    simp [minMax, parseMinMaxKw, List.lookup]
+    simp [minMax, parseMinMaxKw, List.lookup, typeErr, raiseC]
   · intro x it w₁ w₂ d hi hn
+    have hstep : ∀ kf b, minMaxIter rt kf op it iterFuel b w₁ = .ok b w₂ := by
+      intro kf b
+      show minMaxIter rt kf op it (99999 + 1) b w₁ = _
+      rw [minMaxIter.eq_2]
+      simp only [M.bind_app, hn]
+      rfl
     cases d with
-    | none => simp [minMax, hi, hn, iterFuel, minMaxIter]
-    | some d => simp [minMax, parseMinMaxKw, List.lookup, hi, hn, iterFuel, minMaxIter]
+    | none =>
+      unfold minMax
+      simp [hi, hstep, valueErr, raiseC]
+    | some d =>
+      unfold minMax
+      simp [parseMinMaxKw, List.lookup, hi, hstep]
   · intro x e w₁ hi
-    simp [minMax, hi]
+    unfold minMax
+    simp [hi]
 
 end PyLean.Bltin

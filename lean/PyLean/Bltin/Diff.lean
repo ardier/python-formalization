@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.Bltin.Ord
 import PyLean.Bltin.MinMax
 import PyLean.TypeObj.Diff
+import PyLean.Bltin.Rows
 
 /-!
 Differential-testing handler for `bltin` cases (`"mod": "bltin"`), Python/bltinmodule.c.
@@ -115,7 +116,7 @@ def run (fn : String) (j : Json) : Option (Except String Json) :=
       (← b.getArr?).toList.mapM TypeObj.parseStmt
     let main ← (← (← field j "main").getArr?).toList.mapM TypeObj.parseStmt
     return Json.mkObj [("ok", toJson (runMinMaxScenario codes main))]
-  | _ => none
+  | _ => Rows.handler fn j
 
 def handler : Handler := run
 

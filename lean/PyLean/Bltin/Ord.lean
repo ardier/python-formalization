@@ -18,8 +18,8 @@ open PyLean UnicodeObj LongObj
 
 /-! ## `ord` -/
 
-/-- The argument of `ord`, as `builtin_ord` classifies it: `PyBytes_Check` (:2240),
-`PyUnicode_Check` (:2247), `PyByteArray_Check` (:2254), each true for a subclass too, and
+/-- The argument of `ord`, as `builtin_ord` classifies it: `PyBytes_Check` (:2239),
+`PyUnicode_Check` (:2246), `PyByteArray_Check` (:2253), each true for a subclass too, and
 these three are exclusive (their layouts conflict). `other` carries `Py_TYPE(c)->tp_name`. -/
 inductive OrdArg where
   | bytes (b : List UInt8)
@@ -27,27 +27,27 @@ inductive OrdArg where
   | bytearray (b : List UInt8)
   | other (tpName : String)
 
-/-- The `TypeError` after the three checks, Python/bltinmodule.c:2266-2269 (`%zd`). -/
+/-- The `TypeError` after the three checks, Python/bltinmodule.c:2268-2271 (`%zd`). -/
 def ordBadLength (size : Nat) : PyExc :=
   .typeError s!"ord() expected a character, but string of length {size} found"
 
 /-- `builtin_ord`, Python/bltinmodule.c:2233-2271. A failed `size == 1` test falls through
-to :2266. The result is `PyLong_FromLong` (Objects/longobject.c:405-409, `PYLONG_FROM_INT`
+to :2268. The result is `PyLong_FromLong` (Objects/longobject.c:405-409, `PYLONG_FROM_INT`
 at :370-401), modelled by `fromCInt`. -/
 def builtinOrd : OrdArg → Py Long
-  | .bytes b =>                                     -- PyBytes_Check(c), :2240
-    if h : b.length = 1 then                        -- size = PyBytes_GET_SIZE(c); size == 1, :2241-2242
-      .ok (fromCInt (b[0]'(by omega)).toNat)        -- (unsigned char)*PyBytes_AS_STRING(c), :2243-2244
-    else .error (ordBadLength b.length)             -- :2266-2269
-  | .str s =>                                       -- PyUnicode_Check(c), :2247
-    if h : s.length = 1 then                        -- PyUnicode_GET_LENGTH(c), :2248-2249
-      .ok (fromCInt (s[0]'(by omega)))              -- PyUnicode_READ_CHAR(c, 0), :2250-2251
+  | .bytes b =>                                     -- PyBytes_Check(c), :2239
+    if h : b.length = 1 then                        -- size = PyBytes_GET_SIZE(c); size == 1, :2240-2241
+      .ok (fromCInt (b[0]'(by omega)).toNat)        -- (unsigned char)*PyBytes_AS_STRING(c), :2242-2243
+    else .error (ordBadLength b.length)             -- :2268-2271
+  | .str s =>                                       -- PyUnicode_Check(c), :2246
+    if h : s.length = 1 then                        -- PyUnicode_GET_LENGTH(c), :2247-2248
+      .ok (fromCInt (s[0]'(by omega)))              -- PyUnicode_READ_CHAR(c, 0), :2249-2250
     else .error (ordBadLength s.length)
-  | .bytearray b =>                                 -- PyByteArray_Check(c), :2254
-    if h : b.length = 1 then                        -- PyByteArray_GET_SIZE(c), :2256-2257
-      .ok (fromCInt (b[0]'(by omega)).toNat)        -- (unsigned char)*PyByteArray_AS_STRING(c), :2258-2259
+  | .bytearray b =>                                 -- PyByteArray_Check(c), :2253
+    if h : b.length = 1 then                        -- PyByteArray_GET_SIZE(c), :2255-2256
+      .ok (fromCInt (b[0]'(by omega)).toNat)        -- (unsigned char)*PyByteArray_AS_STRING(c), :2257-2258
     else .error (ordBadLength b.length)
-  | .other tpName =>                                -- :2262-2265, "%.200s" of tp_name
+  | .other tpName =>                                -- :2261-2265, "%.200s" of tp_name
     .error (.typeError s!"ord() expected string of length 1, but {TypeObj.trunc 200 tpName} found")
 
 /-! ## `chr` -/
@@ -90,7 +90,7 @@ def builtinChr (i : IndexArg) : Py Str := do
 /-! ## Properties -/
 
 /-- The value `chr(i)` promises for an `int` value `i`: "a Unicode string of one character
-with ordinal i; 0 <= i <= 0x10ffff" (the docstring, :785), and `ValueError` otherwise. -/
+with ordinal i; 0 <= i <= 0x10ffff" (the docstring, :786), and `ValueError` otherwise. -/
 def chrSpec (i : Int) : Py Str :=
   if 0 ≤ i ∧ i ≤ 0x10ffff then .ok [i.toNat]
   else .error (.valueError "chr() arg not in range(0x110000)")
@@ -131,7 +131,7 @@ theorem chrValue_proven : ChrValue :=
 /-- `ord`, every branch: a `str` of valid code points (the type invariant of `str`) with
 exactly one character gives its code point, surrogates included; `bytes` and `bytearray` of
 length one give their unsigned byte, and agree on every content; every other length raises
-`TypeError` naming it; every other type raises `TypeError` naming the type (docstring :2221-2227). -/
+`TypeError` naming it; every other type raises `TypeError` naming the type (docstring :2223-2229). -/
 def OrdValue : Prop :=
   (∀ s : Str, Str.Valid s → builtinOrd (.str s) =
     match s with

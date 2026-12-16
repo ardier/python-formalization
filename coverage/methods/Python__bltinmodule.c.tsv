@@ -12,8 +12,8 @@ Python/bltinmodule.c	527	531	builtin_callable	builtin_callable(PyObject *module,
 Python/bltinmodule.c	534	549	builtin_breakpoint	builtin_breakpoint(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *keywords)	todo		changed-in-3.15:
 Python/bltinmodule.c	569	598	filter_new	filter_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
 Python/bltinmodule.c	601	630	filter_vectorcall	filter_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		
-Python/bltinmodule.c	633	640	filter_dealloc	filter_dealloc(PyObject *self)	todo		
-Python/bltinmodule.c	643	649	filter_traverse	filter_traverse(PyObject *self, visitproc visit, void *arg)	todo		
+Python/bltinmodule.c	633	640	filter_dealloc	filter_dealloc(PyObject *self)	excluded		no-behaviour: deallocation (PyObject_GC_UnTrack, Py_XDECREF of the members, tp_free), drops references and frees memory; no return value
+Python/bltinmodule.c	643	649	filter_traverse	filter_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (Py_VISIT of object members); only tp_traverse for the cycle collector, no Python-visible result of its own
 Python/bltinmodule.c	652	685	filter_next	filter_next(PyObject *self)	todo		
 Python/bltinmodule.c	688	692	filter_reduce	filter_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
 Python/bltinmodule.c	773	777	builtin_format_impl	builtin_format_impl(PyObject *module, PyObject *value, PyObject *format_spec) /*[clinic end generated code: output=2f40bdfa4954b077 input=45ef3934b86d5624]*/	todo		
@@ -29,8 +29,8 @@ Python/bltinmodule.c	1390	1403	builtin_hasattr_impl	builtin_hasattr_impl(PyObjec
 Python/bltinmodule.c	1424	1435	builtin_id_impl	builtin_id_impl(PyModuleDef *self, PyObject *v) /*[clinic end generated code: output=4908a6782ed343e9 input=5a534136419631f4]*/	todo		
 Python/bltinmodule.c	1450	1504	map_new	map_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
 Python/bltinmodule.c	1507	1549	map_vectorcall	map_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		
-Python/bltinmodule.c	1552	1559	map_dealloc	map_dealloc(PyObject *self)	todo		
-Python/bltinmodule.c	1562	1568	map_traverse	map_traverse(PyObject *self, visitproc visit, void *arg)	todo		
+Python/bltinmodule.c	1552	1559	map_dealloc	map_dealloc(PyObject *self)	excluded		no-behaviour: deallocation (PyObject_GC_UnTrack, Py_XDECREF of the members, tp_free), drops references and frees memory; no return value
+Python/bltinmodule.c	1562	1568	map_traverse	map_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (Py_VISIT of object members); only tp_traverse for the cycle collector, no Python-visible result of its own
 Python/bltinmodule.c	1571	1659	map_next	map_next(PyObject *self)	todo		
 Python/bltinmodule.c	1662	1680	map_reduce	map_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
 Python/bltinmodule.c	1685	1694	map_setstate	map_setstate(PyObject *self, PyObject *state)	todo		
@@ -63,8 +63,8 @@ Python/bltinmodule.c	2878	3111	builtin_sum_impl	builtin_sum_impl(PyObject *modul
 Python/bltinmodule.c	3130	3140	builtin_isinstance_impl	builtin_isinstance_impl(PyObject *module, PyObject *obj, PyObject *class_or_tuple) /*[clinic end generated code: output=6faf01472c13b003 input=5d74d547df498f38]*/	todo		
 Python/bltinmodule.c	3158	3168	builtin_issubclass_impl	builtin_issubclass_impl(PyObject *module, PyObject *cls, PyObject *class_or_tuple) /*[clinic end generated code: output=358412410cd7a250 input=a91ce96345a6705d]*/	todo		
 Python/bltinmodule.c	3181	3245	zip_new	zip_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
-Python/bltinmodule.c	3248	3255	zip_dealloc	zip_dealloc(PyObject *self)	todo		
-Python/bltinmodule.c	3258	3264	zip_traverse	zip_traverse(PyObject *self, visitproc visit, void *arg)	todo		
+Python/bltinmodule.c	3248	3255	zip_dealloc	zip_dealloc(PyObject *self)	excluded		no-behaviour: deallocation (PyObject_GC_UnTrack, Py_XDECREF of the members, tp_free), drops references and frees memory; no return value
+Python/bltinmodule.c	3258	3264	zip_traverse	zip_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (Py_VISIT of object members); only tp_traverse for the cycle collector, no Python-visible result of its own
 Python/bltinmodule.c	3267	3355	zip_next	zip_next(PyObject *self)	todo		
 Python/bltinmodule.c	3358	3366	zip_reduce	zip_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		changed-in-3.15:
 Python/bltinmodule.c	3369	3378	zip_setstate	zip_setstate(PyObject *self, PyObject *state)	todo		
