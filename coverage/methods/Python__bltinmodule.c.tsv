@@ -7,7 +7,7 @@ Python/bltinmodule.c	368	372	builtin_abs	builtin_abs(PyObject *module, PyObject 
 Python/bltinmodule.c	386	421	builtin_all	builtin_all(PyObject *module, PyObject *iterable) /*[clinic end generated code: output=ca2a7127276f79b3 input=1a7c5d1bc3438a21]*/	todo		
 Python/bltinmodule.c	435	470	builtin_any	builtin_any(PyObject *module, PyObject *iterable) /*[clinic end generated code: output=fa65684748caa60e input=41d7451c23384f24]*/	todo		
 Python/bltinmodule.c	487	491	builtin_ascii	builtin_ascii(PyObject *module, PyObject *obj) /*[clinic end generated code: output=6d37b3f0984c7eb9 input=4c62732e1b3a3cc9]*/	modelled	bltin-ascii-value	
-Python/bltinmodule.c	507	511	builtin_bin	builtin_bin(PyObject *module, PyObject *integer) /*[clinic end generated code: output=533f9388441805cc input=d16518f148341e70]*/	todo		changed-in-3.15:
+Python/bltinmodule.c	507	511	builtin_bin	builtin_bin(PyObject *module, PyObject *integer) /*[clinic end generated code: output=533f9388441805cc input=d16518f148341e70]*/	modelled	bltin-bin-value	
 Python/bltinmodule.c	527	531	builtin_callable	builtin_callable(PyObject *module, PyObject *obj) /*[clinic end generated code: output=2b095d59d934cb7e input=1423bab99cc41f58]*/	modelled	bltin-callable-value	
 Python/bltinmodule.c	534	549	builtin_breakpoint	builtin_breakpoint(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *keywords)	todo		changed-in-3.15:
 Python/bltinmodule.c	569	598	filter_new	filter_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		

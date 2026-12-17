@@ -6029,6 +6029,7 @@ warn-catch-restores	proven	Lib/_py_warnings.py	catch_warnings.__init__,catch_war
 warn-catch-enter-atomic	refuted	Lib/_py_warnings.py	catch_warnings.__enter__
 warn-record-captures	proven	Lib/_py_warnings.py	_showwarnmsg,_showwarnmsg_impl,_Context._record_warning,catch_warnings.__enter__,_new_context,_set_context
 bltin-ascii-value	proven	Python/bltinmodule.c	builtin_ascii
+bltin-bin-value	proven	Python/bltinmodule.c	builtin_bin
 bltin-callable-value	proven	Python/bltinmodule.c	builtin_callable
 bltin-delattr-impl	proven	Python/bltinmodule.c	builtin_delattr_impl
 bltin-divmod-impl-value	proven	Python/bltinmodule.c	builtin_divmod_impl
