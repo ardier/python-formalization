@@ -60,7 +60,7 @@ Python/bltinmodule.c	2832	2835	cs_from_double	cs_from_double(double x)	todo
 Python/bltinmodule.c	2838	2848	cs_add	cs_add(CompensatedSum total, double x)	todo		
 Python/bltinmodule.c	2851	2860	cs_to_double	cs_to_double(CompensatedSum total)	todo		
 Python/bltinmodule.c	2878	3111	builtin_sum_impl	builtin_sum_impl(PyObject *module, PyObject *iterable, PyObject *start) /*[clinic end generated code: output=df758cec7d1d302f input=d464d57815196b73]*/	todo		
-Python/bltinmodule.c	3130	3140	builtin_isinstance_impl	builtin_isinstance_impl(PyObject *module, PyObject *obj, PyObject *class_or_tuple) /*[clinic end generated code: output=6faf01472c13b003 input=5d74d547df498f38]*/	todo		
+Python/bltinmodule.c	3130	3140	builtin_isinstance_impl	builtin_isinstance_impl(PyObject *module, PyObject *obj, PyObject *class_or_tuple) /*[clinic end generated code: output=6faf01472c13b003 input=5d74d547df498f38]*/	modelled	bltin-isinstance-impl-value	
 Python/bltinmodule.c	3158	3168	builtin_issubclass_impl	builtin_issubclass_impl(PyObject *module, PyObject *cls, PyObject *class_or_tuple) /*[clinic end generated code: output=358412410cd7a250 input=a91ce96345a6705d]*/	todo		
 Python/bltinmodule.c	3181	3245	zip_new	zip_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
 Python/bltinmodule.c	3248	3255	zip_dealloc	zip_dealloc(PyObject *self)	excluded		no-behaviour: deallocation (PyObject_GC_UnTrack, Py_XDECREF of the members, tp_free), drops references and frees memory; no return value

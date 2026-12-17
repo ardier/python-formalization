@@ -6037,6 +6037,7 @@ bltin-getattr-impl	proven	Python/bltinmodule.c	builtin_getattr
 bltin-hasattr-impl	proven	Python/bltinmodule.c	builtin_hasattr_impl
 bltin-hash-value	proven	Python/bltinmodule.c	builtin_hash
 bltin-id-impl-value	proven	Python/bltinmodule.c	builtin_id_impl
+bltin-isinstance-impl-value	proven	Python/bltinmodule.c	builtin_isinstance_impl
 bltin-iter-value	proven	Python/bltinmodule.c	builtin_iter
 bltin-next-value	proven	Python/bltinmodule.c	builtin_next
 bltin-pow-impl-value	proven	Python/bltinmodule.c	builtin_pow_impl
