@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PF = Path("/mnt/scratch1/ardi/pyformal/python-formalization")
 SRC = PF / "vendor/cpython-3.15/Python/bltinmodule.c"
+CLINIC = PF / "vendor/cpython-3.15/Python/clinic/bltinmodule.c.h"
 TSV = ROOT / "coverage/methods/Python__bltinmodule.c.tsv"
 LEAN = ROOT / "lean/PyLean"
 EXAMPLES = ["lean/PyLean/Bltin.lean", "lean/PyLean/Bltin/Ord.lean", "lean/PyLean/Bltin/Obj.lean",
@@ -57,7 +58,26 @@ def source(r):
             and "PyDoc_STRVAR" not in lines[start - 1]:
         start -= 1
     start = max(start - 1, 0) if lo - start < 60 else lo - 1
-    return "\n".join(f"{i + 1:5d}  {lines[i]}" for i in range(start, hi)), lines[lo - 1:hi]
+    text, body = "\n".join(f"{i + 1:5d}  {lines[i]}" for i in range(start, hi)), lines[lo - 1:hi]
+    # A clinic *_impl runs only after its generated wrapper parsed the arguments; the wrapper's checks and error
+    # messages (e.g. _PyArg_CheckPositional's "delattr expected 2 arguments, got 1") are part of the behaviour.
+    wrap = wrapper(r["name"][:-5]) if r["name"].endswith("_impl") else None
+    if wrap:
+        text += ("\n\n// Generated argument parsing that runs BEFORE the function above (Python/clinic/bltinmodule.c.h):\n"
+                 "// mirror its checks and error messages too, with clinic/bltinmodule.c.h:<line> citations.\n" + wrap[0])
+        body = body + wrap[1]
+    return text, body
+
+
+def wrapper(name):
+    lines = CLINIC.read_text(errors="replace").splitlines()
+    for i, l in enumerate(lines):
+        if l.startswith(name + "(") and i > 0 and lines[i - 1].startswith("static"):
+            j = next((k for k in range(i, len(lines)) if lines[k] == "}"), None)
+            if j is None:
+                return None
+            return "\n".join(f"c.h:{k + 1:5d}  {lines[k]}" for k in range(i - 1, j + 1)), lines[i:j + 1]
+    return None
 
 
 def callee_hints(body):
@@ -73,6 +93,12 @@ def callee_hints(body):
                                   capture_output=True, text=True, timeout=60).stdout.splitlines()
         except subprocess.TimeoutExpired:
             hits = []
+        if not hits:  # a helper documented by its C name without backticks (checkPositional mirrors _PyArg_CheckPositional)
+            try:
+                hits = subprocess.run(["grep", "-rnw", "--include=*.lean", n, str(LEAN)],
+                                      capture_output=True, text=True, timeout=60).stdout.splitlines()
+            except subprocess.TimeoutExpired:
+                hits = []
         defs = [h for h in hits if "/--" in h or "def " in h][:4] or hits[:3]
         out.append(f"## `{n}`\n" + ("\n".join("- " + h.replace(str(ROOT) + "/", "")[:300] for h in defs)
                                      if defs else "- not modelled in the library: model it in Row.lean, or take its outcome as an input and say so"))
