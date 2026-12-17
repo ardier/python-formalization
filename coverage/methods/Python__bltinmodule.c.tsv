@@ -36,7 +36,7 @@ Python/bltinmodule.c	1662	1680	map_reduce	map_reduce(PyObject *self, PyObject *P
 Python/bltinmodule.c	1685	1694	map_setstate	map_setstate(PyObject *self, PyObject *state)	todo		
 Python/bltinmodule.c	1761	1793	builtin_next	builtin_next(PyObject *self, PyObject *const *args, Py_ssize_t nargs)	todo		
 Python/bltinmodule.c	1816	1823	builtin_setattr_impl	builtin_setattr_impl(PyObject *module, PyObject *obj, PyObject *name, PyObject *value) /*[clinic end generated code: output=dc2ce1d1add9acb4 input=5e26417f2e8598d4]*/	modelled	bltin-setattr-impl	
-Python/bltinmodule.c	1839	1846	builtin_delattr_impl	builtin_delattr_impl(PyObject *module, PyObject *obj, PyObject *name) /*[clinic end generated code: output=85134bc58dff79fa input=164865623abe7216]*/	todo		
+Python/bltinmodule.c	1839	1846	builtin_delattr_impl	builtin_delattr_impl(PyObject *module, PyObject *obj, PyObject *name) /*[clinic end generated code: output=85134bc58dff79fa input=164865623abe7216]*/	modelled	bltin-delattr-impl	
 Python/bltinmodule.c	1864	1873	builtin_hash	builtin_hash(PyObject *module, PyObject *obj) /*[clinic end generated code: output=237668e9d7688db7 input=70a242ff65f6717c]*/	modelled	bltin-hash-value	
 Python/bltinmodule.c	1889	1893	builtin_hex	builtin_hex(PyObject *module, PyObject *integer) /*[clinic end generated code: output=e5de857ba61aae08 input=3bef4746efc62fac]*/	todo		changed-in-3.15:
 Python/bltinmodule.c	1898	1914	builtin_iter	builtin_iter(PyObject *self, PyObject *const *args, Py_ssize_t nargs)	todo		
