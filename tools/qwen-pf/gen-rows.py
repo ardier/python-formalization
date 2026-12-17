@@ -13,7 +13,9 @@ out += ["", "/-! The rows of Python/bltinmodule.c in `Bltin/Rows/`, one file eac
         "`tools/qwen-pf/gen-rows.py`). -/", "", "namespace PyLean.Bltin.Rows", "",
         "open PyLean.Registry PyLean.Diff", "",
         "def entries : List Entry :=", "  " + " ++\n  ".join([f"PyLean.Bltin.{r}.entries" for r in rows] + ["[]"]), "",
-        "def handler : Handler := fun fn j =>",
-        "  " + "\n  |>.orElse fun _ => ".join([f"PyLean.Bltin.{r}.handler fn j" for r in rows] + ["none"]), "",
+        "-- A list, not an `orElse` chain: the chain's elaboration grew with every row and hit the heartbeat limit at 18 rows.",
+        "def handlers : List Handler :=", "  [" + ",\n   ".join([f"PyLean.Bltin.{r}.handler" for r in rows]) + "]", "",
+        "/-- The first row handler that knows `fn` answers (the same order as before). -/",
+        "def handler : Handler := fun fn j => handlers.findSome? (fun h => h fn j)", "",
         "end PyLean.Bltin.Rows", ""]
 (ROOT / "lean/PyLean/Bltin/Rows.lean").write_text("\n".join(out))

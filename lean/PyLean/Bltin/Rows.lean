@@ -43,23 +43,26 @@ def entries : List Entry :=
   PyLean.Bltin.SetattrImpl.entries ++
   []
 
-def handler : Handler := fun fn j =>
-  PyLean.Bltin.Ascii.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.Bin.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.Callable.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.DelattrImpl.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.DivmodImpl.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.FormatImpl.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.Getattr.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.HasattrImpl.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.Hash.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.IdImpl.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.IsinstanceImpl.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.Iter.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.Next.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.PowImpl.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.Repr.handler fn j
-  |>.orElse fun _ => PyLean.Bltin.SetattrImpl.handler fn j
-  |>.orElse fun _ => none
+-- A list, not an `orElse` chain: the chain's elaboration grew with every row and hit the heartbeat limit at 18 rows.
+def handlers : List Handler :=
+  [PyLean.Bltin.Ascii.handler,
+   PyLean.Bltin.Bin.handler,
+   PyLean.Bltin.Callable.handler,
+   PyLean.Bltin.DelattrImpl.handler,
+   PyLean.Bltin.DivmodImpl.handler,
+   PyLean.Bltin.FormatImpl.handler,
+   PyLean.Bltin.Getattr.handler,
+   PyLean.Bltin.HasattrImpl.handler,
+   PyLean.Bltin.Hash.handler,
+   PyLean.Bltin.IdImpl.handler,
+   PyLean.Bltin.IsinstanceImpl.handler,
+   PyLean.Bltin.Iter.handler,
+   PyLean.Bltin.Next.handler,
+   PyLean.Bltin.PowImpl.handler,
+   PyLean.Bltin.Repr.handler,
+   PyLean.Bltin.SetattrImpl.handler]
+
+/-- The first row handler that knows `fn` answers (the same order as before). -/
+def handler : Handler := fun fn j => handlers.findSome? (fun h => h fn j)
 
 end PyLean.Bltin.Rows
