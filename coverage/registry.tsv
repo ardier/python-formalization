@@ -6039,6 +6039,7 @@ bltin-cs-to-double-value	proven	Python/bltinmodule.c	cs_to_double
 bltin-delattr-impl	proven	Python/bltinmodule.c	builtin_delattr_impl
 bltin-divmod-impl-value	proven	Python/bltinmodule.c	builtin_divmod_impl
 bltin-filter-new-value	proven	Python/bltinmodule.c	filter_new
+bltin-filter-next-value	proven	Python/bltinmodule.c	filter_next
 bltin-filter-vectorcall-value	proven	Python/bltinmodule.c	filter_vectorcall
 bltin-format-impl-value	proven	Python/bltinmodule.c	builtin_format_impl
 bltin-getattr-impl	proven	Python/bltinmodule.c	builtin_getattr
