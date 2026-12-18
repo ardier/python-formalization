@@ -29,7 +29,10 @@ structure Atom where
   rep : String := ""
   /-- The raw text of a `str`-like object (what `%U` prints, not its escaped `repr`). -/
   raw : String := ""
+  /-- `tp_name` (the unqualified class name), used in `unhashable type: '%.200s'`. -/
   tname : String := ""
+  /-- `PyType_GetFullyQualifiedName` (`%T`), with the module unless builtins/__main__. -/
+  fqn : String := ""
   /-- For a `set` object: the hash of the equal frozenset. -/
   fs : Option Int := none
   /-- Not equal to itself. -/
@@ -164,7 +167,7 @@ def reprStr : DObj → String
   | .atom a => a.rep
   | .tuple a b => s!"({reprStr a}, {reprStr b})"
 def typeName : DObj → String
-  | .atom a => a.tname
+  | .atom a => if a.fqn == "" then a.tname else a.fqn
   | .tuple _ _ => "tuple"
 /-- The raw text of an exact-str object (the content between the quotes of its `repr`). -/
 def rawStr : DObj → String

@@ -100,11 +100,13 @@ def encOpt (v : Option DObj) : Json :=
 def encPair (p : DObj × DObj) : Json := Json.arr #[enc p.1, enc p.2]
 
 def parseAtom (j : Json) : Except String Atom := do
+  let t ← getStr j "t"
+  let tf := (j.getObjValAs? String "tf").toOption.getD t
   return { uid := ← getNat j "u", cls := ← getNat j "c", hash := ← getInt j "h"
            hkind := ← getNat j "hk", isStr := ← getBool j "s", isStrLike := ← getBool j "sl"
            raises := ← getBool j "r", act := ← getNat j "a", rep := ← getStr j "rep"
            raw := (j.getObjValAs? String "raw").toOption.getD ""
-           tname := ← getStr j "t", fs := ← getOptInt j "fs"
+           tname := t, fqn := tf, fs := ← getOptInt j "fs"
            nan := (j.getObjValAs? Bool "nan").toOption.getD false
            ract := (j.getObjValAs? Nat "ra").toOption.getD 0
            rk := (j.getObjValAs? Bool "rk").toOption.getD false
@@ -1401,7 +1403,7 @@ def withI {α : Type} (st : St) (n : Nat) (m : IM DObj DObj α) : Py α × St :=
 def delAttrErrT (tp : String) (name : DObj) (r : Json × St) : Json × St :=
   match r.1.getObjVal? "exc" with
   | .ok (.str "KeyError") =>
-    (errJ (attributeError s!"'{tpName100 tp}' object has no attribute {name.reprStr}"), r.2)
+    (errJ (attributeError s!"'{tpName100 tp}' object has no attribute '{name.rawStr}'"), r.2)
   | _ => r
 
 def delAttrErr (st : St) (name : DObj) (r : Json × St) : Json × St := delAttrErrT st.cname name r
@@ -1451,7 +1453,7 @@ def stepInst (st : St) (name : String) (a : Array Json) : Except String (Option 
     let (r, st') := withI st n (genericGetAttr315 P nm)
     match r with
     | .ok (some v) => return some (okJ (enc v), st')
-    | .ok none => return some (errJ (attributeError s!"'{tpName100 st.cname}' object has no attribute {nm.reprStr}"), st')
+    | .ok none => return some (errJ (attributeError s!"'{tpName100 st.cname}' object has no attribute '{nm.rawStr}'"), st')
     | .error e => return some (errJ e, st')
   | "i_vals" =>
     -- `_testinternalcapi.get_object_dict_values(o)` (`Modules/_testinternalcapi.c:2099-2129`):
@@ -1548,7 +1550,7 @@ def stepFn (st : St) (name : String) (a : Array Json) : Except String (Option (J
   | "x_get" =>
     let nm ← k 1
     let miss := errJ (attributeError
-      s!"'{if st.fint then "D" else "function"}' object has no attribute {nm.reprStr}")
+      s!"'{if st.fint then "D" else "function"}' object has no attribute '{nm.rawStr}'")
     match slot with
     | none =>
       if st.fint then return some (miss, st)

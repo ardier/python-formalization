@@ -531,7 +531,8 @@ class Pool:
                 spec["sb"] = list(p[0])
             spec["s"] = spec["sl"] = False
             spec["rep"] = repr(o)
-            spec["t"] = type_fqn(o)
+            spec["t"] = type(o).__name__
+            spec["tf"] = type_fqn(o)
             spec["nan"] = False
             self.specs.append(spec)
             return u
@@ -558,6 +559,7 @@ class Pool:
         # A KRep's repr acts on a dict, so its text is written here instead.
         spec["rep"] = f"K({u})" if kind == "Krep" else repr(o)
         spec["t"] = type(o).__name__
+        spec["tf"] = type_fqn(o)
         spec["nan"] = kind == "nan"
         self.specs.append(spec)
         return u
