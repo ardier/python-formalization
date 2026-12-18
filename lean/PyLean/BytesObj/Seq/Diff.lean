@@ -326,6 +326,24 @@ def jGenView (j : Json) : Except String (SeqView DEl) := do
   | "it_raise_value" =>
     return .iter (fun o => .getIterErr ⟨.valueError "mine",
       ["ValueError", "Exception", "BaseException", "object"]⟩ o)
+  | "it_mut_type" =>
+    return .iter (fun o =>
+      let o' := match listAppend o (.int 0) with | .ok o1 => o1 | .error _ => o
+      .getIterErr ⟨.typeError "mine", ["TypeError", "Exception", "BaseException", "object"]⟩ o')
+  | "next_type" =>
+    let src : IterFx DEl := {
+      getIter := fun o => (.ok (), o)
+      hint := fun o => (.ok 8, o)
+      next := fun k o =>
+        let o' := match listAppend o (.int 0) with | .ok o1 => o1 | .error _ => o
+        match items[k]? with
+        | some x => (some (.ok x), o')
+        | none => (some (.error (.typeError "next_te")), o')
+    }
+    return .iter (fun o =>
+      match collectFx src (items.length + 2) 0 [] o with
+      | (.ok items, o') => .ok items o'
+      | (.error e, o') => .nextErr e o')
   | _ =>
     let src ← match k with
       | "iter" =>

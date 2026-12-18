@@ -281,6 +281,20 @@ class BadIterReturn:
         return 5
 
 
+class MutRaiseTypeIter:
+    def __iter__(self):
+        TARGET[0].append(0)
+        raise TypeError("mine")
+
+
+def next_type_items(items):
+    for x in items:
+        TARGET[0].append(0)
+        yield x
+    TARGET[0].append(0)
+    raise TypeError("next_te")
+
+
 def build_ext(arg, reg, self_list):
     k = arg["k"]
     if k == "self":
@@ -297,6 +311,10 @@ def build_ext(arg, reg, self_list):
         return RaiseValueIter()
     if k == "it_bad_iter":
         return BadIterReturn()
+    if k == "it_mut_type":
+        return MutRaiseTypeIter()
+    if k == "next_type":
+        return next_type_items(reg.mks(arg["items"]))
     if k == "sub":
         return RevList(reg.mks(arg["items"]))
     if k == "mutiter":
@@ -1028,7 +1046,7 @@ def gen_list_op(rng, n):
         if k == 4:
             ik = rng.choice(["iter", "mutiter", "cleariter", "it_raise_type",
                              "it_raise_done", "it_raise_fake", "it_raise_value",
-                             "it_bad_iter"])
+                             "it_bad_iter", "it_mut_type", "next_type"])
             mros = {
                 "it_raise_type": ["TypeError", "Exception", "BaseException", "object"],
                 "it_raise_done": ["DoneTypeError", "TypeError", "Exception", "BaseException", "object"],

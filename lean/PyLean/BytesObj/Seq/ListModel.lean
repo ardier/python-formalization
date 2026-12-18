@@ -908,7 +908,7 @@ where
         | .error e => (.error e, o)
 
 /-- An exception from `PyObject_GetIter` with its class MRO, for `PySequence_Fast`'s
-`_PyErr_ExceptionMatches(PyExc_TypeError)` rewrite (`Objects/abstract.c:2108-2120`). -/
+`_PyErr_ExceptionMatches(tstate, PyExc_TypeError)` rewrite (`Objects/abstract.c:2116-2123`). -/
 structure ListExc where
   exc : PyExc
   mro : List String

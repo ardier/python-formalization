@@ -407,12 +407,12 @@ def entries : List Entry := [
   { id := "bytesobj-list-ass-slice-iter", pyFile := "Objects/listobject.c"
     pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes", "list_ass_subscript"]
     statement := "l[s] = it for an iterable that PySequence_Fast has to iterate (user code that may raise or change the list): the slice is unpacked first, a PyObject_GetIter failure replaces a TypeError or subclass (by the exception class MRO: Done(TypeError) is rewritten, FakeTypeError(Exception) propagates) with TypeError('must assign iterable to extended slice') and passes any other exception through, a PySequence_List iteration exception propagates unchanged with the list as it left it, and otherwise the store runs on that list with its size read after the iteration, as a store of the same items from a list."
-    source := "listobject.c:3769, :3846-3858; Objects/abstract.c:2104-2124", status := .proven
+    source := "listobject.c:3769, :3846-3876; Objects/abstract.c:2104-2129", status := .proven
     prop := ``AssSliceIter, thm := some ``assSliceIter_proven },
   { id := "bytesobj-list-del-slice", pyFile := "Objects/listobject.c"
     pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes", "list_ass_slice_lock_held", "list_ass_subscript"]
     statement := "For every well-formed list and every slice s with int/None parts and a non-zero step, del l[s] succeeds, keeps the list well formed, and leaves exactly the items whose positions are not in range(*s.indices(len(l))), in order: step 1, an empty slice, and the extended-slice compaction loop with its negative-step normalisation and tail move."
-    source := "Doc/library/stdtypes.rst (del s[i:j:k]); listobject.c:3773-3837", status := .proven
+    source := "Doc/builtins/stdtypes.rst (del s[i:j:k]); listobject.c:3773-3837", status := .proven
     prop := ``DelSlice, thm := some ``delSlice_proven },
   { id := "bytesobj-list-iter-reduce-order", pyFile := "Objects/listobject.c"
     pyFns := ["listiter_reduce", "listreviter_reduce", "listiter_reduce_general"]
