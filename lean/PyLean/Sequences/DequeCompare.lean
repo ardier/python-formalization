@@ -441,17 +441,64 @@ theorem dequeCompareSeq_proven : DequeCompareSeq := by
 
 /-! ### `deque_dealloc` -/
 
-/-- `deque_dealloc` (_collectionsmodule.c:1546-1566), for every world and hooks: a deque with
-weak references runs their callbacks first, in the world as it is, and only then releases its
-items, in the world the callbacks left; a deque without weak references runs no callback; a
-deque without a block (not reachable for a live deque) releases nothing. -/
+/-- `deque_dealloc` (`Modules/_collectionsmodule.c:1546-1566`): for every deque state,
+weakref callback list and release callbacks: the weakref list is cleared (it becomes
+empty), the callbacks run in list order before any item is released, and their world is
+the world `deque_clear` then acts on; a NULL block releases nothing and keeps `none`; an
+empty deque returns from `deque_clear` at once (block and state unchanged); a non-empty
+deque first becomes `d.clear` (empty, centred, `state = d.state + 1`) and then releases
+its items left to right, in the world the callbacks left, and a deque without weak
+references runs no callback. -/
 def DequeDeallocOrder : Prop :=
-  ∀ (W : Type) (h : Deque.DequeDeallocHooks W) (w : W),
-    Deque.dequeDealloc h true true w = h.dropItems (h.clearWeakrefs w) ∧
-    Deque.dequeDealloc h false true w = h.dropItems w ∧
-    Deque.dequeDealloc h true false w = h.clearWeakrefs w ∧
-    Deque.dequeDealloc h false false w = w
+  ∀ (α W β : Type) (call : β → W → W) (release : α → W → W)
+    (dq : Option (Deque α)) (wrs : List β) (w : W),
+    let s : Deque.DeallocState α W β := { dq := dq, wrs := wrs, world := w }
+    let w0 := if wrs = [] then w else Deque.clearWeakrefs call wrs w
+    (Deque.dequeDealloc call release s).wrs = [] ∧
+    (Deque.dequeDealloc call release s).world = (Deque.dequeClear release dq w0).2 ∧
+    (Deque.dequeDealloc call release s).dq = (Deque.dequeClear release dq w0).1 ∧
+    (dq = none →
+      Deque.dequeDealloc call release s = { dq := none, wrs := [], world := w0 }) ∧
+    (∀ d, dq = some d → d.size = 0 →
+      Deque.dequeDealloc call release s = { dq := some d, wrs := [], world := w0 }) ∧
+    (∀ d, dq = some d → 0 < d.size →
+      (Deque.dequeDealloc call release s).dq = some d.clear ∧
+      (Deque.dequeDealloc call release s).world =
+        d.items.foldl (fun w x => release x w) w0 ∧
+      d.clear.items = [] ∧ d.clear.state = d.state + 1 ∧
+      d.clear.left = CENTER + 1 ∧ d.clear.right = CENTER) ∧
+    (∀ d x xs, dq = some d → d.items = x :: xs →
+      let w1 := release x w0
+      (Deque.dequeDealloc call release s).world =
+        xs.foldl (fun w x => release x w) w1) ∧
+    (∀ d x y xs, dq = some d → d.items = x :: y :: xs →
+      let w1 := release x w0
+      let w2 := release y w1
+      (Deque.dequeDealloc call release s).world =
+        xs.foldl (fun w x => release x w) w2)
 
-theorem dequeDeallocOrder_proven : DequeDeallocOrder := fun _ _ _ => ⟨rfl, rfl, rfl, rfl⟩
+theorem dequeDeallocOrder_proven : DequeDeallocOrder := by
+  intro α W β call release dq wrs w
+  refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · intro h; simp [Deque.dequeDealloc, Deque.dequeClear, h]
+  · intro d hd hsz
+    simp [Deque.dequeDealloc, Deque.dequeClear, hd, hsz]
+  · intro d hd hpos
+    have hne : d.size ≠ 0 := by omega
+    simp [Deque.dequeDealloc, Deque.dequeClear, hd, hne, Deque.clear]
+  · intro d x xs hd hitems
+    have hne : d.size ≠ 0 := by
+      rw [Deque.size, hitems]
+      simp only [List.length_cons]
+      have h0 : (0 : Int) ≤ (xs.length : Int) := Int.natCast_nonneg _
+      omega
+    simp [Deque.dequeDealloc, Deque.dequeClear, hd, hne, hitems, List.foldl_cons]
+  · intro d x y xs hd hitems
+    have hne : d.size ≠ 0 := by
+      rw [Deque.size, hitems]
+      simp only [List.length_cons]
+      have h0 : (0 : Int) ≤ (xs.length : Int) := Int.natCast_nonneg _
+      omega
+    simp [Deque.dequeDealloc, Deque.dequeClear, hd, hne, hitems, List.foldl_cons]
 
 end PyLean.Sequences

@@ -1094,12 +1094,17 @@ def run (fn : String) (j : Json) : Except String Json := do
       match w.getObjVal? "name", w.getObjVal? "raises" with
       | .ok nameJ, .ok raisesJ => return (← nameJ.getStr?, ← raisesJ.getBool?)
       | _, _ => throw "deque_dealloc: weakref")
-    let h : Deque.DequeDeallocHooks (List String) := {
-      clearWeakrefs := fun log => names.reverse.foldl (fun acc p =>
-        acc ++ [p.1] ++ (if p.2 then ["U:" ++ p.1] else [])) log
-      dropItems := fun log => log ++ items.map (fun i => "del" ++ toString i) }
-    let w := Deque.dequeDealloc h (!names.isEmpty) true []
-    return okJ (Json.arr (w.map toJson).toArray)
+    let call : (String × Bool) → List String → List String := fun p log =>
+      log ++ [p.1] ++ (if p.2 then ["U:" ++ p.1] else [])
+    let release : Nat → List String → List String := fun i log => log ++ ["del" ++ toString i]
+    let tname := (j.getObjValAs? String "tname").toOption.getD "deque"
+    match Deque.makeOf tname items (.absent) with
+    | .error e => return errJ e
+    | .ok d =>
+      let s : Deque.DeallocState Nat (List String) (String × Bool) :=
+        { dq := some d, wrs := names.reverse, world := [] }
+      let out := Deque.dequeDealloc call release s
+      return okJ (Json.arr (out.world.map toJson).toArray)
   | _ => pure ()
   let ops := (← (← field j "ops").getArr?).toList
   match fn with

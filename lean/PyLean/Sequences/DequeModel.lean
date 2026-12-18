@@ -295,31 +295,52 @@ def iadd (d : Deque α) (src : PyIterable α) : Py SlotRef × Deque α := d.iadd
 def extendSelf (d : Deque α) : Deque α := d.extend d.items
 def extendleftSelf (d : Deque α) : Deque α := d.extendleft d.items
 
-/-- What `deque_dealloc` (:1546-1566) does that Python can see, as hooks on a world
-`W`: the weak references' callbacks (`PyObject_ClearWeakRefs` at :1553) and the
-release of the items by `deque_clear` (:1555), whose `Py_DECREF`s can run `__del__`
-(left to the finalization scope limit, as a hook). -/
-structure DequeDeallocHooks (W : Type) where
-  clearWeakrefs : W → W
-  dropItems : W → W
-
-/-- `deque_dealloc` (_collectionsmodule.c:1546-1566): untrack (no visible effect),
-`FT_CLEAR_WEAKREFS(self, deque->weakreflist)` (:1553), which in the GIL build calls
-`PyObject_ClearWeakRefs` only when the deque has a weak reference list
-(`Include/internal/pycore_weakref.h:32-52`), then, when `leftblock != NULL` (:1554),
-`deque_clear(self)` (:1555) releases the items; the `freeblock` call and the free
-list (:1557-1563), `tp_free` and `Py_DECREF(tp)` (:1564-1565) have no visible effect
-beyond the releases. -/
-def dequeDealloc {W : Type} (h : DequeDeallocHooks W) (hasWeakrefs hasBlock : Bool) (w : W) : W :=
-  let w1 := if hasWeakrefs then h.clearWeakrefs w else w
-  if hasBlock then h.dropItems w1 else w1
-
 /-- `deque_clear` (_collectionsmodule.c:721-803): a fresh centred block. The
 `alternate_method` needs a failed `newblock`. `d.clear()`
 (`deque_clearmethod_impl`, :815-820) calls it. -/
 def clear (d : Deque α) : Deque α :=
   if d.size = 0 then d
   else { d with items := [], left := CENTER + 1, right := CENTER, state := d.state + 1 }
+
+/-- The world `deque_dealloc` observes: the deque object's block (`none` when
+`leftblock == NULL`), its weakref callbacks in the order `PyObject_ClearWeakRefs` visits
+them (head first), and the rest of the world `W` where callbacks and item finalizers
+act. -/
+structure DeallocState (α W β : Type) where
+  dq : Option (Deque α)
+  wrs : List β
+  world : W
+
+/-- `PyObject_ClearWeakRefs(object)` (`Objects/weakrefobject.c:1038-1117`): clears all
+the object's weakrefs (the list becomes empty), then calls each weakref's callback with
+the weakref, in list order; a callback exception is reported unraisable and does not stop
+the remaining callbacks (`handle_callback`, :1016-1029). The callbacks are `call cb : W →
+W`, run on the world after the list is cleared. -/
+def clearWeakrefs {W β : Type} (call : β → W → W) (wrs : List β) (w : W) : W :=
+  wrs.foldl (fun w cb => call cb w) w
+
+/-- `deque_clear(self)` (`Modules/_collectionsmodule.c:721-803`) with a successful
+`newblock`: if the deque is empty it returns at once (no state bump); otherwise it sets
+the deque to the fresh centred empty block with `state` bumped (`Deque.clear`, :756-765)
+before releasing the old items left to right (the `Py_DECREF` loop :777-788; decref
+finalizers are the `release` callbacks). A NULL `leftblock` releases nothing. -/
+def dequeClear {α W : Type} (release : α → W → W) : Option (Deque α) → W →
+    Option (Deque α) × W
+  | none, w => (none, w)
+  | some d, w =>
+    if d.size = 0 then (some d, w)
+    else (some d.clear, d.items.foldl (fun w x => release x w) w)
+
+/-- `deque_dealloc` (`Modules/_collectionsmodule.c:1546-1566`): untrack (no visible
+effect), `FT_CLEAR_WEAKREFS(self, deque->weakreflist)` (:1553: only when the weakref
+list is non-empty), then when `leftblock != NULL` (:1554) `deque_clear(self)` (:1555),
+then block frees and `tp_free` (:1557-1564, no visible effect). The state keeps the
+deque block and an empty weakref list. -/
+def dequeDealloc {α W β : Type} (call : β → W → W) (release : α → W → W)
+    (s : DeallocState α W β) : DeallocState α W β :=
+  let w1 := if s.wrs = [] then s.world else clearWeakrefs call s.wrs s.world
+  let (dq', w2) := dequeClear release s.dq w1
+  { dq := dq', wrs := [], world := w2 }
 
 /-- The fill of `deque_copy_impl` (_collectionsmodule.c:608-646), exact `deque`
 type: a new deque with the same `maxlen`, filled from the left by walking the
