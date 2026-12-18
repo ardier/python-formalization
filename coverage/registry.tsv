@@ -1041,6 +1041,14 @@ accel-merge-first-next	proven	Lib/heapq.py	merge
 accel-merge-no-silent-drop	refuted	Lib/heapq.py	merge
 accel-merge-sorted	proven	Lib/heapq.py	merge
 accel-merge-sorted-any-iter	refuted	Lib/heapq.py	merge
+bisect-get-sq-item	proven	Modules/_bisectmodule.c	get_sq_item
+bisect-right-partition	proven	Modules/_bisectmodule.c	internal_bisect_right,_bisect_bisect_right_impl
+bisect-left-partition	proven	Modules/_bisectmodule.c	internal_bisect_left,_bisect_bisect_left_impl
+bisect-bounds	proven	Modules/_bisectmodule.c	_bisect_bisect_right_impl,_bisect_bisect_left_impl,_bisect_insort_right_impl,_bisect_insort_left_impl
+bisect-hi-minus-one	proven	Modules/_bisectmodule.c	internal_bisect_right,_bisect_bisect_right_impl,internal_bisect_left,_bisect_bisect_left_impl
+bisect-failure	proven	Modules/_bisectmodule.c	internal_bisect_right,_bisect_bisect_right_impl,internal_bisect_left,_bisect_bisect_left_impl,_bisect_insort_right_impl,_bisect_insort_left_impl
+bisect-insort-right-sorted	proven	Modules/_bisectmodule.c	_bisect_insort_right_impl
+bisect-insort-left-sorted	proven	Modules/_bisectmodule.c	_bisect_insort_left_impl
 decimal-parse-c-accepts-py	refuted	Modules/_decimal/_decimal.c	Decimal.__new__,PyDecType_FromUnicodeExactWS,PyDecType_FromCStringExact,numeric_as_ascii
 decimal-parse-c-accepts-py-casefree	proven	Modules/_decimal/_decimal.c	Decimal.__new__,PyDecType_FromUnicodeExactWS,PyDecType_FromCStringExact,numeric_as_ascii
 decimal-parse-py-accepts-c	refuted	Lib/_pydecimal.py	Decimal.__new__,PyDecType_FromUnicodeExactWS,PyDecType_FromCStringExact,numeric_as_ascii

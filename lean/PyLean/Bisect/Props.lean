@@ -64,8 +64,9 @@ def HonestLt (rt : Rt) (lt : Val → Val → Bool) : Prop :=
 
 /-- `sq_item(list, m)` succeeds and returns `get m` for `0 ≤ m < n`, without changing
 the world. -/
-def SeqProbe (rt : Rt) (list : Val) (sqItem : SlotFn) (get : Int → Val) (n : Int) : Prop :=
-  ∀ m w, 0 ≤ m → m < n → callSqItem rt sqItem list m w = .ok (get m) w
+def SeqProbe (rt : Rt) (list : Val) (sqItem : SlotFn) (get : Int → Val) (n : Int)
+    (w : World) : Prop :=
+  ∀ m, 0 ≤ m → m < n → callSqItem rt sqItem list m w = .ok (get m) w
 
 /-- The sequence is sorted by key: no later element's key is `<` an earlier one. -/
 def SortedBy (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (n : Int) : Prop :=
@@ -290,7 +291,7 @@ theorem bisectRightLoop_partition
     (rt : Rt) (sqItem : SlotFn) (tp : Addr) (list item key : Val)
     (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (n : Int) (w0 : World)
     (hhon : HonestLt rt lt) (hkey : KeyIs rt key k) (hsw : StrictWeak lt)
-    (hprobe : SeqProbe rt list sqItem get n) (hord : SortedBy lt k get n)
+    (hprobe : SeqProbe rt list sqItem get n w0) (hord : SortedBy lt k get n)
     (htp : tp = typeOf w0 item) :
     ∀ (fuel : Nat) (lo hi : Int) (compare : Option SlotFn),
       compare = slotOf w0 (typeOf w0 item) .tp_richcompare →
@@ -329,7 +330,7 @@ theorem bisectRightLoop_partition
       simp only [bisectRightLoop]
       rw [if_pos hlt]
       rw [M.bind_app]
-      have hprobe_mid := hprobe (bisectMid lo hi) w0 hmid_nonneg hmid_n
+      have hprobe_mid := hprobe (bisectMid lo hi) hmid_nonneg hmid_n
       rw [hprobe_mid]
       dsimp only
       rw [key_ite_bind_honest rt key k hkey (get (bisectMid lo hi)) w0]
@@ -396,7 +397,7 @@ theorem bisectLeftLoop_partition
     (rt : Rt) (sqItem : SlotFn) (tp : Addr) (list item key : Val)
     (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (n : Int) (w0 : World)
     (hhon : HonestLt rt lt) (hkey : KeyIs rt key k) (hsw : StrictWeak lt)
-    (hprobe : SeqProbe rt list sqItem get n) (hord : SortedBy lt k get n)
+    (hprobe : SeqProbe rt list sqItem get n w0) (hord : SortedBy lt k get n)
     (htp : tp = typeOf w0 item) :
     ∀ (fuel : Nat) (lo hi : Int) (compare : Option SlotFn),
       compare = slotOf w0 (typeOf w0 item) .tp_richcompare →
@@ -435,7 +436,7 @@ theorem bisectLeftLoop_partition
       simp only [bisectLeftLoop]
       rw [if_pos hlt]
       rw [M.bind_app]
-      have hprobe_mid := hprobe (bisectMid lo hi) w0 hmid_nonneg hmid_n
+      have hprobe_mid := hprobe (bisectMid lo hi) hmid_nonneg hmid_n
       rw [hprobe_mid]
       dsimp only
       rw [key_ite_bind_honest rt key k hkey (get (bisectMid lo hi)) w0]
@@ -590,7 +591,7 @@ def BisectRightPartition : Prop :=
     HonestLt rt lt → KeyIs rt key k → StrictWeak lt → SortedBy lt k get n →
     (hi = -1 → pySequenceSize rt list w = .ok n w) →
     getSqItem list w = .ok sqItem w →
-    SeqProbe rt list sqItem get n →
+    SeqProbe rt list sqItem get n w →
     0 ≤ lo → lo ≤ (if hi = -1 then n else hi) →
     (if hi = -1 then n else hi) ≤ n → n ≤ ssizeMax →
     ∃ ip, bisectRightImpl rt enterRec list item lo hi key w = .ok ip w ∧
@@ -631,7 +632,7 @@ def BisectLeftPartition : Prop :=
     HonestLt rt lt → KeyIs rt key k → StrictWeak lt → SortedBy lt k get n →
     (hi = -1 → pySequenceSize rt list w = .ok n w) →
     getSqItem list w = .ok sqItem w →
-    SeqProbe rt list sqItem get n →
+    SeqProbe rt list sqItem get n w →
     0 ≤ lo → lo ≤ (if hi = -1 then n else hi) →
     (if hi = -1 then n else hi) ≤ n → n ≤ ssizeMax →
     ∃ ip, bisectLeftImpl rt enterRec list item lo hi key w = .ok ip w ∧
@@ -660,5 +661,768 @@ theorem bisectLeftPartition_proven : BisectLeftPartition := by
   · intro m hm1 hm2 hm3
     exact hp2 m hm1 hm2 hm3
 
+
+/-! ## Argument Clinic conversions and the bounds -/
+
+theorem numberIndex_int (rt : Rt) (i : Int) (w : World) :
+    numberIndex rt (.int i) w = .ok (.int i) w := by
+  simp [numberIndex, intOf, M.bind_app, getW_app]
+
+theorem pyNumberIndex_int (rt : Rt) (i : Int) (w : World) :
+    pyNumberIndex rt (.int i) w = .ok i w := by
+  unfold pyNumberIndex
+  rw [M.bind_app, numberIndex_int]
+  dsimp only
+  rw [M.bind_app, getW_app]
+  dsimp only
+  simp [intOf]
+
+theorem numberAsSsize_int (rt : Rt) (i : Int) (w : World) :
+    numberAsSsize rt (.int i) (some B.OverflowError) w =
+      if inSsize i then .ok i w
+      else .err (.exc B.OverflowError
+        s!"cannot fit '{trunc 200 (typeName w (.int i))}' into an index-sized integer" none) w := by
+  unfold numberAsSsize
+  rw [M.bind_app, pyNumberIndex_int]
+  dsimp only
+  by_cases hin : inSsize i = true
+  · simp [hin]
+  · simp only [hin, Bool.false_eq_true, if_false]
+    rw [M.bind_app, getW_app]
+    dsimp only
+    simp [raiseC]
+
+theorem convLo_spec (rt : Rt) (v : Val) (w : World) (iobj : Val) (i : Int) (w' : World)
+    (hni : numberIndex rt v w = .ok iobj w') (hint : intOf w' iobj = some i) :
+    convLo rt v w =
+      if i < ssizeMin ∨ i > ssizeMax then
+        .err (.exc B.OverflowError "Python int too large to convert to C ssize_t" none) w'
+      else if i < 0 then
+        .err (.exc B.ValueError "lo cannot be negative" none) w'
+      else .ok i w' := by
+  unfold convLo
+  rw [M.bind_app, hni]
+  dsimp only
+  rw [M.bind_app, getW_app]
+  dsimp only
+  rw [hint]
+  by_cases hbig : i < ssizeMin ∨ i > ssizeMax
+  · simp [hbig, overflowErr, raiseC]
+  · by_cases hneg : i < 0
+    · simp [hbig, hneg, valueErr, raiseC]
+    · simp [hbig, hneg]
+
+theorem convLo_int (rt : Rt) (i : Int) (w : World) :
+    convLo rt (.int i) w =
+      if i < ssizeMin ∨ i > ssizeMax then
+        .err (.exc B.OverflowError "Python int too large to convert to C ssize_t" none) w
+      else if i < 0 then
+        .err (.exc B.ValueError "lo cannot be negative" none) w
+      else .ok i w := by
+  exact convLo_spec rt (.int i) w (.int i) i w (numberIndex_int rt i w) rfl
+
+theorem convHi_none (rt : Rt) (w : World) : convHi rt .none w = .ok (-1) w := by
+  unfold convHi
+  simp [Val.is]
+
+theorem convHi_of_index (rt : Rt) (v : Val) (w : World) (hnone : v.is .none = false)
+    (hidx : indexCheck w v = true) :
+    convHi rt v w = numberAsSsize rt v (some B.OverflowError) w := by
+  unfold convHi
+  simp [hnone, hidx]
+
+theorem convHi_of_not_index (rt : Rt) (v : Val) (w : World) (hnone : v.is .none = false)
+    (hidx : indexCheck w v = false) :
+    convHi rt v w =
+      .err (.exc B.TypeError
+        s!"argument should be integer or None, not '{trunc 200 (typeName w v)}'" none) w := by
+  unfold convHi
+  simp [hnone, hidx, typeErr, raiseC]
+
+theorem convHi_int (rt : Rt) (i : Int) (w : World) (hidx : indexCheck w (.int i) = true) :
+    convHi rt (.int i) w =
+      if inSsize i then .ok i w
+      else .err (.exc B.OverflowError
+        s!"cannot fit '{trunc 200 (typeName w (.int i))}' into an index-sized integer" none) w := by
+  rw [convHi_of_index rt (.int i) w (by simp [Val.is]) hidx, numberAsSsize_int]
+
+/-- All four public wrappers with the same `lo`/`hi`/`key` arguments raise the same
+exception (class and message) and leave the world unchanged. -/
+def AllFourErr (rt : Rt) (enterRec : String → M Unit) (a x : Val)
+    (loArg hiArg keyVal : Option Val) (w : World) (cls : Addr) (msg : String) : Prop :=
+  bisectRightPublic rt enterRec a x loArg hiArg keyVal w = .err (.exc cls msg none) w ∧
+  bisectLeftPublic rt enterRec a x loArg hiArg keyVal w = .err (.exc cls msg none) w ∧
+  insortRightPublic rt enterRec a x loArg hiArg keyVal w = .err (.exc cls msg none) w ∧
+  insortLeftPublic rt enterRec a x loArg hiArg keyVal w = .err (.exc cls msg none) w
+
+/-- With successful conversions, all four public wrappers are their `_impl` bodies on
+the converted `Py_ssize_t` `lo`, `hi` and `key`. -/
+def AllFourPublicEqImpl (rt : Rt) (enterRec : String → M Unit) (a x : Val)
+    (loArg hiArg keyVal : Option Val) (lo hi : Int) (key : Val) (w : World) : Prop :=
+  bisectRightPublic rt enterRec a x loArg hiArg keyVal w =
+    bisectRightImpl rt enterRec a x lo hi key w ∧
+  bisectLeftPublic rt enterRec a x loArg hiArg keyVal w =
+    bisectLeftImpl rt enterRec a x lo hi key w ∧
+  insortRightPublic rt enterRec a x loArg hiArg keyVal w =
+    insortRightImpl rt enterRec a x lo hi key w ∧
+  insortLeftPublic rt enterRec a x loArg hiArg keyVal w =
+    insortLeftImpl rt enterRec a x lo hi key w
+
+theorem allFourErr_of_lo (rt : Rt) (enterRec : String → M Unit) (a x : Val)
+    (v : Val) (hiArg keyVal : Option Val) (w : World) (cls : Addr) (msg : String)
+    (h : convLo rt v w = .err (.exc cls msg none) w) :
+    AllFourErr rt enterRec a x (some v) hiArg keyVal w cls msg := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold bisectRightPublic; simp only [M.bind_app]; rw [h]
+  · unfold bisectLeftPublic; simp only [M.bind_app]; rw [h]
+  · unfold insortRightPublic; simp only [M.bind_app]; rw [h]
+  · unfold insortLeftPublic; simp only [M.bind_app]; rw [h]
+
+theorem allFourErr_of_hi (rt : Rt) (enterRec : String → M Unit) (a x : Val)
+    (v : Val) (keyVal : Option Val) (w : World) (cls : Addr) (msg : String)
+    (h : convHi rt v w = .err (.exc cls msg none) w) :
+    AllFourErr rt enterRec a x none (some v) keyVal w cls msg := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold bisectRightPublic; simp only [M.bind_app, M.pure_app]; rw [h]
+  · unfold bisectLeftPublic; simp only [M.bind_app, M.pure_app]; rw [h]
+  · unfold insortRightPublic; simp only [M.bind_app, M.pure_app]; rw [h]
+  · unfold insortLeftPublic; simp only [M.bind_app, M.pure_app]; rw [h]
+
+theorem allFourEqImpl_none_none (rt : Rt) (enterRec : String → M Unit) (a x : Val)
+    (keyVal : Option Val) (w : World) :
+    AllFourPublicEqImpl rt enterRec a x none none keyVal 0 (-1) (keyVal.getD .none) w := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold bisectRightPublic; simp only [M.bind_app, M.pure_app]
+  · unfold bisectLeftPublic; simp only [M.bind_app, M.pure_app]
+  · unfold insortRightPublic; simp only [M.bind_app, M.pure_app]
+  · unfold insortLeftPublic; simp only [M.bind_app, M.pure_app]
+
+theorem allFourEqImpl_none_some_none (rt : Rt) (enterRec : String → M Unit) (a x : Val)
+    (keyVal : Option Val) (w : World) :
+    AllFourPublicEqImpl rt enterRec a x none (some .none) keyVal 0 (-1) (keyVal.getD .none) w := by
+  have hh := convHi_none rt w
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold bisectRightPublic; simp only [M.bind_app, M.pure_app]; rw [hh]
+  · unfold bisectLeftPublic; simp only [M.bind_app, M.pure_app]; rw [hh]
+  · unfold insortRightPublic; simp only [M.bind_app, M.pure_app]; rw [hh]
+  · unfold insortLeftPublic; simp only [M.bind_app, M.pure_app]; rw [hh]
+
+theorem allFourEqImpl_none_int (rt : Rt) (enterRec : String → M Unit) (a x : Val)
+    (h : Int) (keyVal : Option Val) (w : World) (hidx : indexCheck w (.int h) = true)
+    (hlo : ssizeMin ≤ h) (hhi : h ≤ ssizeMax) :
+    AllFourPublicEqImpl rt enterRec a x none (some (.int h)) keyVal 0 h (keyVal.getD .none) w := by
+  have hin : inSsize h = true := by simp [inSsize, hlo, hhi]
+  have hconv : convHi rt (.int h) w = .ok h w := by
+    rw [convHi_int rt h w hidx]
+    simp [hin]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold bisectRightPublic; simp only [M.bind_app, M.pure_app]; rw [hconv]
+  · unfold bisectLeftPublic; simp only [M.bind_app, M.pure_app]; rw [hconv]
+  · unfold insortRightPublic; simp only [M.bind_app, M.pure_app]; rw [hconv]
+  · unfold insortLeftPublic; simp only [M.bind_app, M.pure_app]; rw [hconv]
+
+/-- The documented bounds of `bisect_left`/`bisect_right`/`insort_left`/`insort_right`:
+a negative `lo` raises `ValueError("lo cannot be negative")` before `hi` is converted;
+a `lo` outside `Py_ssize_t` raises `OverflowError("Python int too large to convert to C
+ssize_t")`; an int `hi` in range is passed through (`hi = -1` reaches the internal
+search, which treats it as `PySequence_Size(list)`); a `hi` outside `Py_ssize_t` raises
+`OverflowError("cannot fit '...' into an index-sized integer")`; a non-index `hi` raises
+`TypeError("argument should be integer or None, not '...'")`; `hi = None` and an
+explicit `None` pass `-1`. -/
+def BisectBounds : Prop :=
+  ∀ (rt : Rt) (enterRec : String → M Unit) (a x : Val) (hiArg keyVal : Option Val) (w : World),
+    (∀ lo, ssizeMin ≤ lo → lo < 0 →
+      AllFourErr rt enterRec a x (some (.int lo)) hiArg keyVal w
+        B.ValueError "lo cannot be negative") ∧
+    (∀ lo, (lo < ssizeMin ∨ ssizeMax < lo) →
+      AllFourErr rt enterRec a x (some (.int lo)) hiArg keyVal w
+        B.OverflowError "Python int too large to convert to C ssize_t") ∧
+    (∀ h, indexCheck w (.int h) = true → ssizeMin ≤ h → h ≤ ssizeMax →
+      AllFourPublicEqImpl rt enterRec a x none (some (.int h)) keyVal 0 h
+        (keyVal.getD .none) w) ∧
+    (∀ h, indexCheck w (.int h) = true → (h < ssizeMin ∨ ssizeMax < h) →
+      AllFourErr rt enterRec a x none (some (.int h)) keyVal w
+        B.OverflowError
+        s!"cannot fit '{trunc 200 (typeName w (.int h))}' into an index-sized integer") ∧
+    (∀ v, v.is .none = false → indexCheck w v = false →
+      AllFourErr rt enterRec a x none (some v) keyVal w
+        B.TypeError
+        s!"argument should be integer or None, not '{trunc 200 (typeName w v)}'") ∧
+    AllFourPublicEqImpl rt enterRec a x none none keyVal 0 (-1) (keyVal.getD .none) w ∧
+    AllFourPublicEqImpl rt enterRec a x none (some .none) keyVal 0 (-1) (keyVal.getD .none) w
+
+theorem bisectBounds_proven : BisectBounds := by
+  intro rt enterRec a x hiArg keyVal w
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro lo hlo1 hlo2
+    have hnotbig : ¬ (lo < ssizeMin ∨ lo > ssizeMax) := by
+      simp only [ssizeMin, ssizeMax] at hlo1 ⊢
+      omega
+    have hconv : convLo rt (.int lo) w =
+        .err (.exc B.ValueError "lo cannot be negative" none) w := by
+      rw [convLo_int rt lo w]
+      simp [hnotbig, hlo2, valueErr, raiseC]
+    exact allFourErr_of_lo rt enterRec a x (.int lo) hiArg keyVal w
+      B.ValueError "lo cannot be negative" hconv
+  · intro lo hout
+    have hconv : convLo rt (.int lo) w =
+        .err (.exc B.OverflowError "Python int too large to convert to C ssize_t" none) w := by
+      rw [convLo_int rt lo w]
+      simp [hout, overflowErr, raiseC]
+    exact allFourErr_of_lo rt enterRec a x (.int lo) hiArg keyVal w
+      B.OverflowError "Python int too large to convert to C ssize_t" hconv
+  · intro h hidx hlo hhi
+    exact allFourEqImpl_none_int rt enterRec a x h keyVal w hidx hlo hhi
+  · intro h hidx hout
+    have hconv : convHi rt (.int h) w =
+        .err (.exc B.OverflowError
+          s!"cannot fit '{trunc 200 (typeName w (.int h))}' into an index-sized integer" none) w := by
+      rw [convHi_int rt h w hidx]
+      have hnotin : inSsize h = false := by
+        by_cases h1 : ssizeMin ≤ h
+        · have h2 : ¬ h ≤ ssizeMax := by
+            simp only [ssizeMin, ssizeMax] at hout h1 ⊢
+            omega
+          simp [inSsize, h1, h2]
+        · simp [inSsize, h1]
+      simp [hnotin, raiseC]
+    exact allFourErr_of_hi rt enterRec a x (.int h) keyVal w
+      B.OverflowError
+      s!"cannot fit '{trunc 200 (typeName w (.int h))}' into an index-sized integer" hconv
+  · intro v hnone hidx
+    have hconv := convHi_of_not_index rt v w hnone hidx
+    exact allFourErr_of_hi rt enterRec a x v keyVal w B.TypeError
+      s!"argument should be integer or None, not '{trunc 200 (typeName w v)}'" hconv
+  · exact allFourEqImpl_none_none rt enterRec a x keyVal w
+  · exact allFourEqImpl_none_some_none rt enterRec a x keyVal w
+
+/-- `hi = -1` is Argument Clinic's encoding of `hi = None` and of an explicit `-1`
+(`Modules/_bisectmodule.c:60-64`, `:240-244`): the internal search replaces it with
+`PySequence_Size(list)`, propagating a failure; on success with `n = len(list)` it is
+the loop with `hi = n`. -/
+theorem internalBisectRight_hi_minus_one_err
+    (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo : Int)
+    (w w' : World) (e : PyErr)
+    (hsize : pySequenceSize rt list w = .err e w') :
+    internalBisectRight rt enterRec list item lo (-1) key w = .err e w' := by
+  unfold internalBisectRight
+  have hbeq : ((-1 : Int) == -1) = true := by decide
+  simp only [hbeq, if_pos, M.bind_app, hsize]
+
+theorem internalBisectLeft_hi_minus_one_err
+    (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo : Int)
+    (w w' : World) (e : PyErr)
+    (hsize : pySequenceSize rt list w = .err e w') :
+    internalBisectLeft rt enterRec list item lo (-1) key w = .err e w' := by
+  unfold internalBisectLeft
+  have hbeq : ((-1 : Int) == -1) = true := by decide
+  simp only [hbeq, if_pos, M.bind_app, hsize]
+
+def BisectHiMinusOne : Prop :=
+  ∀ (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo : Int)
+    (w w' : World) (n : Int) (sqItem : SlotFn),
+    (∀ loc w'', enterRec loc w'' = .ok () w'') →
+    (∀ e, pySequenceSize rt list w = .err e w' →
+      bisectRightImpl rt enterRec list item lo (-1) key w = .err e w' ∧
+      bisectLeftImpl rt enterRec list item lo (-1) key w = .err e w') ∧
+    (pySequenceSize rt list w = .ok n w →
+      getSqItem list w = .ok sqItem w →
+      bisectRightImpl rt enterRec list item lo (-1) key w =
+        bisectRightLoop rt sqItem (typeOf w item) list item key bisectFuel lo n
+          (slotOf w (typeOf w item) .tp_richcompare) w ∧
+      bisectLeftImpl rt enterRec list item lo (-1) key w =
+        bisectLeftLoop rt sqItem (typeOf w item) list item key bisectFuel lo n
+          (slotOf w (typeOf w item) .tp_richcompare) w)
+
+theorem bisectHiMinusOne_proven : BisectHiMinusOne := by
+  intro rt enterRec list item key lo w w' n sqItem hrec
+  refine ⟨?_, ?_⟩
+  · intro e hsize
+    exact ⟨by rw [bisectRightImpl]; exact internalBisectRight_hi_minus_one_err rt enterRec list item key lo w w' e hsize,
+      by rw [bisectLeftImpl]; exact internalBisectLeft_hi_minus_one_err rt enterRec list item key lo w w' e hsize⟩
+  · intro hsize hget
+    constructor
+    · rw [bisectRightImpl]
+      have h := internalBisectRight_eq_loop rt enterRec list item key lo (-1) n sqItem w
+        hrec (fun _ => hsize) hget
+      simpa using h
+    · rw [bisectLeftImpl]
+      have h := internalBisectLeft_eq_loop rt enterRec list item key lo (-1) n sqItem w
+        hrec (fun _ => hsize) hget
+      simpa using h
+
+/-! ## Exact lists, insertion and sortedness -/
+
+theorem get_setCell_same' (w : World) (a : Addr) (c : Cell) (h : a < w.heap.size) :
+    (w.setCell a c).get a = c := by
+  simp [World.get, World.setCell, Array.getD, h]
+
+theorem size_setCell' (w : World) (a : Addr) (c : Cell) :
+    (w.setCell a c).heap.size = w.heap.size := by
+  simp [World.setCell]
+
+/-- An exact `list` object with contents `xs` in a bootstrapped world: its two builtin
+sequence slots are the list slots. -/
+def ExactList (w : World) (a : Val) (xs : List Val) : Prop :=
+  ∃ (addr : Addr) (o : Obj),
+    a = .obj addr ∧ addr < w.heap.size ∧ w.get addr = .val o ∧
+    o.cls = B.list ∧ o.body = .list xs ∧
+    slotIn w a .sq_item = some (.c .list) ∧ slotIn w a .sq_length = some (.c .list)
+
+theorem exactList_typeOf {w : World} {a : Val} {xs : List Val} (hex : ExactList w a xs) :
+    typeOf w a = B.list := by
+  obtain ⟨addr, o, rfl, _, hget, hcls, _, _, _⟩ := hex
+  simp [typeOf, hget, hcls]
+
+theorem exactList_listOf {w : World} {a : Val} {xs : List Val} (hex : ExactList w a xs) :
+    listOf w a = some xs := by
+  obtain ⟨addr, o, rfl, _, hget, _, hbody, _, _⟩ := hex
+  simp [listOf, payloadOf, hget, hbody]
+
+theorem exactList_sqItem {w : World} {a : Val} {xs : List Val} (hex : ExactList w a xs) :
+    slotIn w a .sq_item = some (.c .list) := by
+  obtain ⟨_, _, _, _, _, _, _, h, _⟩ := hex; exact h
+
+theorem exactList_sqLength {w : World} {a : Val} {xs : List Val} (hex : ExactList w a xs) :
+    slotIn w a .sq_length = some (.c .list) := by
+  obtain ⟨_, _, _, _, _, _, _, _, h⟩ := hex; exact h
+
+theorem getSqItem_exactList {w : World} {a : Val} {xs : List Val} (hex : ExactList w a xs) :
+    getSqItem a w = .ok (.c .list) w :=
+  (getSqItemExact_proven a w).1 (.c .list) (exactList_sqItem hex)
+
+theorem pySequenceSize_exactList (rt : Rt) {w : World} {a : Val} {xs : List Val}
+    (hex : ExactList w a xs) :
+    pySequenceSize rt a w = .ok (xs.length : Int) w := by
+  unfold pySequenceSize
+  rw [M.bind_app, getW_app]
+  simp only [exactList_sqLength hex]
+  unfold callLen
+  simp [exactList_listOf hex]
+
+theorem callSqItem_exactList (rt : Rt) {w : World} {a : Val} {xs : List Val}
+    (hex : ExactList w a xs) (m : Int) (hm0 : 0 ≤ m) (hm1 : m < xs.length) :
+    callSqItem rt (.c .list) a m w = .ok (xs.getD m.toNat .none) w := by
+  unfold callSqItem
+  rw [M.bind_app, getW_app]
+  simp only [exactList_listOf hex]
+  have hnotneg : ¬ m < 0 := by omega
+  have hlt : m.toNat < xs.length := by omega
+  simp [hnotneg, List.getElem?_eq_getElem hlt, List.getD_eq_getElem?_getD]
+
+/-- `listInsertExact`'s position computation (`ins1`, `Objects/listobject.c:503-528`). -/
+def listInsertAt (xs : List Val) (index : Int) (x : Val) : List Val :=
+  let n : Int := xs.length
+  let pos := if index < 0 then (if index + n < 0 then 0 else index + n) else index
+  let pos := if pos > n then n else pos
+  xs.insertIdx pos.toNat x
+
+theorem listInsertAt_eq (xs : List Val) (x : Val) (ip : Int)
+    (h0 : 0 ≤ ip) (h1 : ip ≤ xs.length) :
+    listInsertAt xs ip x = xs.insertIdx ip.toNat x := by
+  unfold listInsertAt
+  have hnotneg : ¬ ip < 0 := by omega
+  have hn : (xs.length : Int) = (xs.length : Nat) := rfl
+  simp only [hnotneg, if_false]
+  have hle : ¬ ip > (xs.length : Int) := by omega
+  simp only [hle, if_false]
+
+theorem listInsertExact_spec {w : World} {a : Val} {xs : List Val}
+    (hex : ExactList w a xs) (x : Val) (index : Int) :
+    ∃ (addr : Addr) (o : Obj),
+      a = .obj addr ∧ addr < w.heap.size ∧ w.get addr = .val o ∧
+      o.cls = B.list ∧ o.body = .list xs ∧
+      listInsertExact a x index w =
+        .ok () (w.setCell addr (.val { o with body := .list (listInsertAt xs index x) })) := by
+  obtain ⟨addr, o, rfl, hsize, hget, hcls, hbody, _, _⟩ := hex
+  refine ⟨addr, o, rfl, hsize, hget, hcls, hbody, ?_⟩
+  unfold listInsertExact
+  rw [M.bind_app, getW_app]
+  simp only [hget, hbody]
+  unfold modObj modW
+  dsimp only
+  simp [hget, listInsertAt]
+
+theorem listInsertExact_eq {w : World} {addr : Addr} {o : Obj} {xs : List Val}
+    (hsize : addr < w.heap.size) (hget : w.get addr = .val o) (hbody : o.body = .list xs)
+    (x : Val) (index : Int) :
+    listInsertExact (.obj addr) x index w =
+      .ok () (w.setCell addr (.val { o with body := .list (listInsertAt xs index x) })) := by
+  unfold listInsertExact
+  rw [M.bind_app, getW_app]
+  simp only [hget, hbody]
+  unfold modObj modW
+  dsimp only
+  simp [hget, listInsertAt]
+
+theorem listOf_setCell_same {w : World} {addr : Addr} {o : Obj} {xs : List Val}
+    (hsize : addr < w.heap.size) (hget : w.get addr = .val o) :
+    listOf (w.setCell addr (.val { o with body := .list xs })) (.obj addr) = some xs := by
+  simp [listOf, payloadOf, get_setCell_same' w addr _ hsize]
+
+/-- A list sorted by key: no later element's key is `<` an earlier one. -/
+def ListSortedBy (lt : Val → Val → Bool) (k : Val → Val) (xs : List Val) : Prop :=
+  ∀ i j : Nat, i < j → j < xs.length →
+    lt (k (xs.getD j .none)) (k (xs.getD i .none)) = false
+
+theorem listSortedBy_to_SortedBy (lt : Val → Val → Bool) (k : Val → Val) (xs : List Val)
+    (hsw : StrictWeak lt) (h : ListSortedBy lt k xs) :
+    SortedBy lt k (fun m => xs.getD m.toNat .none) xs.length := by
+  intro i j hi0 hij hj
+  by_cases heq : i = j
+  · rw [heq]
+    exact hsw.irrefl _
+  · have hlt : i.toNat < j.toNat := by omega
+    have hj' : j.toNat < xs.length := by omega
+    exact h i.toNat j.toNat hlt hj'
+
+theorem sorted_insertIdx (lt : Val → Val → Bool) (k : Val → Val) (xs : List Val) (x : Val)
+    (ip : Nat) (hsw : StrictWeak lt) (hs : ListSortedBy lt k xs) (hip : ip ≤ xs.length)
+    (hl : ∀ j : Nat, j < ip → lt (k x) (k (xs.getD j .none)) = false)
+    (hr : ∀ j : Nat, ip ≤ j → j < xs.length → lt (k (xs.getD j .none)) (k x) = false) :
+    ListSortedBy lt k (xs.insertIdx ip x) := by
+  intro i j hij hj
+  have hlen : (xs.insertIdx ip x).length = xs.length + 1 :=
+    List.length_insertIdx_of_le_length hip x
+  simp only [List.getD_eq_getElem?_getD]
+  by_cases hji : j < ip
+  · have hii : i < ip := by omega
+    rw [List.getElem?_insertIdx_of_lt hji, List.getElem?_insertIdx_of_lt hii]
+    have hj' : j < xs.length := by omega
+    have h := hs i j hij hj'
+    simpa [List.getD_eq_getElem?_getD] using h
+  · by_cases hjeq : j = ip
+    · subst j
+      have hii : i < ip := by omega
+      rw [List.getElem?_insertIdx_of_lt hii, List.getElem?_insertIdx_self]
+      simp only [if_pos hip, Option.getD_some]
+      have h := hl i hii
+      simpa [List.getD_eq_getElem?_getD] using h
+    · have hjgt : ip < j := by omega
+      have hj1 : j - 1 < xs.length := by omega
+      rw [List.getElem?_insertIdx_of_gt hjgt]
+      by_cases hiip : i < ip
+      · rw [List.getElem?_insertIdx_of_lt hiip]
+        have h := hs i (j - 1) (by omega) hj1
+        simpa [List.getD_eq_getElem?_getD] using h
+      · by_cases hieq : i = ip
+        · subst i
+          rw [List.getElem?_insertIdx_self]
+          simp only [if_pos hip, Option.getD_some]
+          have h := hr (j - 1) (by omega) hj1
+          simpa [List.getD_eq_getElem?_getD] using h
+        · have hiigt : ip < i := by omega
+          rw [List.getElem?_insertIdx_of_gt hiigt]
+          have h := hs (i - 1) (j - 1) (by omega) hj1
+          simpa [List.getD_eq_getElem?_getD] using h
+
+/-- `insort_right` on an exact sorted list, for any element type whose comparison is a
+strict weak order and any pure key: it returns `None`, inserts exactly one element at
+the rightmost valid position (so the list stays sorted by the key), and the result is a
+permutation of `x :: xs`. -/
+def InsortRightList : Prop :=
+  ∀ (rt : Rt) (enterRec : String → M Unit) (a x key : Val) (xs : List Val) (w : World)
+    (lt : Val → Val → Bool) (k : Val → Val),
+    (∀ loc w', enterRec loc w' = .ok () w') →
+    HonestLt rt lt → KeyIs rt key k → StrictWeak lt →
+    ExactList w a xs → (xs.length : Int) ≤ ssizeMax →
+    ListSortedBy lt k xs →
+    ∃ ip : Int, ∃ w' : World,
+      insortRightImpl rt enterRec a x 0 (-1) key w = .ok .none w' ∧
+      listOf w' a = some (xs.insertIdx ip.toNat x) ∧
+      0 ≤ ip ∧ ip ≤ xs.length ∧
+      ListSortedBy lt k (xs.insertIdx ip.toNat x) ∧
+      (xs.insertIdx ip.toNat x).Perm (x :: xs)
+
+theorem insortRightList_proven : InsortRightList := by
+  intro rt enterRec a x key xs w lt k hrec hhon hkey hsw hex hlen hsorted
+  obtain ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩ := hex
+  have hex' : ExactList w (.obj addr) xs :=
+    ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
+  let get : Int → Val := fun m => xs.getD m.toNat .none
+  have hord : SortedBy lt k get xs.length := listSortedBy_to_SortedBy lt k xs hsw hsorted
+  have hprobe : SeqProbe rt (.obj addr) (.c .list) get xs.length w := by
+    intro m hm0 hm1
+    exact callSqItem_exactList rt hex' m hm0 hm1
+  have hpart := bisectRightPartition_proven rt enterRec (.obj addr) (k x) key 0 (-1) xs.length
+    lt k get (.c .list) w hrec hhon hkey hsw hord
+    (fun _ => pySequenceSize_exactList rt hex') (getSqItem_exactList hex') hprobe
+    (by omega) (by simp) (by simp) hlen
+  obtain ⟨ip, hip, hip0, hip1, hleft, hright⟩ := hpart
+  simp only [if_pos rfl] at hip1 hleft hright
+  have hsearch : internalBisectRight rt enterRec (.obj addr) (k x) 0 (-1) key w = .ok ip w := by
+    simpa [bisectRightImpl] using hip
+  have hins : insortRightImpl rt enterRec (.obj addr) x 0 (-1) key w =
+      .ok .none (w.setCell addr (.val { o with body := .list (xs.insertIdx ip.toNat x) })) := by
+    unfold insortRightImpl
+    by_cases hnone : key.is .none = true
+    · rw [if_pos hnone]
+      rw [M.bind_app]
+      have hsearch_x : internalBisectRight rt enterRec (.obj addr) x 0 (-1) key w = .ok ip w := by
+        rw [← hkey.1 hnone x]
+        exact hsearch
+      rw [hsearch_x]
+      dsimp only
+      rw [M.bind_app, getW_app]
+      dsimp only
+      have htype : (typeOf w (.obj addr) == B.list) = true := by
+        simp [exactList_typeOf hex']
+      simp only [htype, if_pos]
+      rw [M.bind_app, listInsertExact_eq hsize hget hbody x ip]
+      rw [listInsertAt_eq xs x ip hip0 hip1]
+      rfl
+    · rw [if_neg hnone]
+      rw [M.bind_app]
+      have hf : key.is .none = false := Bool.eq_false_iff.mpr hnone
+      have hkeycall : pyCallOneArg rt key x w = .ok (k x) w := by
+        simpa [pyCallOneArg] using hkey.2 hf x w
+      rw [hkeycall]
+      dsimp only
+      rw [M.bind_app, hsearch]
+      dsimp only
+      rw [M.bind_app, getW_app]
+      dsimp only
+      have htype : (typeOf w (.obj addr) == B.list) = true := by
+        simp [exactList_typeOf hex']
+      simp only [htype, if_pos]
+      rw [M.bind_app, listInsertExact_eq hsize hget hbody x ip]
+      rw [listInsertAt_eq xs x ip hip0 hip1]
+      rfl
+  have hipNat : ip.toNat ≤ xs.length := by omega
+  have hl : ∀ j : Nat, j < ip.toNat → lt (k x) (k (xs.getD j .none)) = false := by
+    intro j hj
+    have h := hleft (j : Int) (by omega) (by omega) (by omega)
+    simpa [get] using h
+  have hr : ∀ j : Nat, ip.toNat ≤ j → j < xs.length →
+      lt (k (xs.getD j .none)) (k x) = false := by
+    intro j hj1 hj2
+    cases h : lt (k (xs.getD j .none)) (k x) with
+    | false => rfl
+    | true =>
+      have hlt := hright (j : Int) (by omega) (by omega) (by omega)
+      have htrue : lt (k x) (k (get (j : Int))) = true := hlt
+      have hgetj : get (j : Int) = xs.getD j .none := rfl
+      rw [hgetj] at htrue
+      have := hsw.trans _ _ _ h htrue
+      rw [hsw.irrefl] at this
+      cases this
+  have hsorted' := sorted_insertIdx lt k xs x ip.toNat hsw hsorted hipNat hl hr
+  have hperm := List.perm_insertIdx x xs hipNat
+  refine ⟨ip, w.setCell addr (.val { o with body := .list (xs.insertIdx ip.toNat x) }),
+    hins, ?_, hip0, hip1, hsorted', hperm⟩
+  exact listOf_setCell_same hsize hget
+
+/-- `insort_left` on an exact sorted list: the same property, inserting before the
+leftmost equivalent element. -/
+def InsortLeftList : Prop :=
+  ∀ (rt : Rt) (enterRec : String → M Unit) (a x key : Val) (xs : List Val) (w : World)
+    (lt : Val → Val → Bool) (k : Val → Val),
+    (∀ loc w', enterRec loc w' = .ok () w') →
+    HonestLt rt lt → KeyIs rt key k → StrictWeak lt →
+    ExactList w a xs → (xs.length : Int) ≤ ssizeMax →
+    ListSortedBy lt k xs →
+    ∃ ip : Int, ∃ w' : World,
+      insortLeftImpl rt enterRec a x 0 (-1) key w = .ok .none w' ∧
+      listOf w' a = some (xs.insertIdx ip.toNat x) ∧
+      0 ≤ ip ∧ ip ≤ xs.length ∧
+      ListSortedBy lt k (xs.insertIdx ip.toNat x) ∧
+      (xs.insertIdx ip.toNat x).Perm (x :: xs)
+
+theorem insortLeftList_proven : InsortLeftList := by
+  intro rt enterRec a x key xs w lt k hrec hhon hkey hsw hex hlen hsorted
+  obtain ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩ := hex
+  have hex' : ExactList w (.obj addr) xs :=
+    ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
+  let get : Int → Val := fun m => xs.getD m.toNat .none
+  have hord : SortedBy lt k get xs.length := listSortedBy_to_SortedBy lt k xs hsw hsorted
+  have hprobe : SeqProbe rt (.obj addr) (.c .list) get xs.length w := by
+    intro m hm0 hm1
+    exact callSqItem_exactList rt hex' m hm0 hm1
+  have hpart := bisectLeftPartition_proven rt enterRec (.obj addr) (k x) key 0 (-1) xs.length
+    lt k get (.c .list) w hrec hhon hkey hsw hord
+    (fun _ => pySequenceSize_exactList rt hex') (getSqItem_exactList hex') hprobe
+    (by omega) (by simp) (by simp) hlen
+  obtain ⟨ip, hip, hip0, hip1, hleft, hright⟩ := hpart
+  simp only [if_pos rfl] at hip1 hleft hright
+  have hsearch : internalBisectLeft rt enterRec (.obj addr) (k x) 0 (-1) key w = .ok ip w := by
+    simpa [bisectLeftImpl] using hip
+  have hins : insortLeftImpl rt enterRec (.obj addr) x 0 (-1) key w =
+      .ok .none (w.setCell addr (.val { o with body := .list (xs.insertIdx ip.toNat x) })) := by
+    unfold insortLeftImpl
+    by_cases hnone : key.is .none = true
+    · rw [if_pos hnone]
+      rw [M.bind_app]
+      have hsearch_x : internalBisectLeft rt enterRec (.obj addr) x 0 (-1) key w = .ok ip w := by
+        rw [← hkey.1 hnone x]
+        exact hsearch
+      rw [hsearch_x]
+      dsimp only
+      rw [M.bind_app, getW_app]
+      dsimp only
+      have htype : (typeOf w (.obj addr) == B.list) = true := by
+        simp [exactList_typeOf hex']
+      simp only [htype, if_pos]
+      rw [M.bind_app, listInsertExact_eq hsize hget hbody x ip]
+      rw [listInsertAt_eq xs x ip hip0 hip1]
+      rfl
+    · rw [if_neg hnone]
+      rw [M.bind_app]
+      have hf : key.is .none = false := Bool.eq_false_iff.mpr hnone
+      have hkeycall : pyCallOneArg rt key x w = .ok (k x) w := by
+        simpa [pyCallOneArg] using hkey.2 hf x w
+      rw [hkeycall]
+      dsimp only
+      rw [M.bind_app, hsearch]
+      dsimp only
+      rw [M.bind_app, getW_app]
+      dsimp only
+      have htype : (typeOf w (.obj addr) == B.list) = true := by
+        simp [exactList_typeOf hex']
+      simp only [htype, if_pos]
+      rw [M.bind_app, listInsertExact_eq hsize hget hbody x ip]
+      rw [listInsertAt_eq xs x ip hip0 hip1]
+      rfl
+  have hipNat : ip.toNat ≤ xs.length := by omega
+  have hl : ∀ j : Nat, j < ip.toNat → lt (k x) (k (xs.getD j .none)) = false := by
+    intro j hj
+    have htrue := hleft (j : Int) (by omega) (by omega) (by omega)
+    have htrue' : lt (k (get (j : Int))) (k x) = true := htrue
+    have hgetj : get (j : Int) = xs.getD j .none := rfl
+    rw [hgetj] at htrue'
+    cases h : lt (k x) (k (xs.getD j .none)) with
+    | false => rfl
+    | true =>
+      have := hsw.trans _ _ _ htrue' h
+      rw [hsw.irrefl] at this
+      cases this
+  have hr : ∀ j : Nat, ip.toNat ≤ j → j < xs.length →
+      lt (k (xs.getD j .none)) (k x) = false := by
+    intro j hj1 hj2
+    have h := hright (j : Int) (by omega) (by omega) (by omega)
+    simpa [get] using h
+  have hsorted' := sorted_insertIdx lt k xs x ip.toNat hsw hsorted hipNat hl hr
+  have hperm := List.perm_insertIdx x xs hipNat
+  refine ⟨ip, w.setCell addr (.val { o with body := .list (xs.insertIdx ip.toNat x) }),
+    hins, ?_, hip0, hip1, hsorted', hperm⟩
+  exact listOf_setCell_same hsize hget
+
+/-! ## Failure paths -/
+
+theorem internalBisectRight_getSqItem_err
+    (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo hi n : Int)
+    (w w' : World) (e : PyErr)
+    (hsize : hi = -1 → pySequenceSize rt list w = .ok n w)
+    (hget : getSqItem list w = .err e w') :
+    internalBisectRight rt enterRec list item lo hi key w = .err e w' := by
+  unfold internalBisectRight
+  by_cases hh : hi = -1
+  · have hbeq : (hi == -1) = true := by simp [hh]
+    simp only [hbeq, if_pos, M.bind_app]
+    rw [hsize hh]; dsimp only; rw [hget]
+  · have hbeq : (hi == -1) = false := by simp [hh]
+    have hnot : ¬ ((hi == -1) = true) := by simp [hbeq]
+    rw [if_neg hnot]
+    rw [M.bind_app, M.pure_app]; dsimp only
+    rw [M.bind_app, hget]
+
+theorem internalBisectLeft_getSqItem_err
+    (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo hi n : Int)
+    (w w' : World) (e : PyErr)
+    (hsize : hi = -1 → pySequenceSize rt list w = .ok n w)
+    (hget : getSqItem list w = .err e w') :
+    internalBisectLeft rt enterRec list item lo hi key w = .err e w' := by
+  unfold internalBisectLeft
+  by_cases hh : hi = -1
+  · have hbeq : (hi == -1) = true := by simp [hh]
+    simp only [hbeq, if_pos, M.bind_app]
+    rw [hsize hh]; dsimp only; rw [hget]
+  · have hbeq : (hi == -1) = false := by simp [hh]
+    have hnot : ¬ ((hi == -1) = true) := by simp [hbeq]
+    rw [if_neg hnot]
+    rw [M.bind_app, M.pure_app]; dsimp only
+    rw [M.bind_app, hget]
+
+theorem internalBisectRight_enterRec_err
+    (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo hi n : Int)
+    (w w' : World) (sqItem : SlotFn) (e : PyErr)
+    (hsize : hi = -1 → pySequenceSize rt list w = .ok n w)
+    (hget : getSqItem list w = .ok sqItem w)
+    (hrec : enterRec " in _bisect.bisect_right" w = .err e w') :
+    internalBisectRight rt enterRec list item lo hi key w = .err e w' := by
+  unfold internalBisectRight
+  by_cases hh : hi = -1
+  · have hbeq : (hi == -1) = true := by simp [hh]
+    simp only [hbeq, if_pos, M.bind_app]
+    rw [hsize hh]; dsimp only; rw [hget]; dsimp only
+    rw [hrec]
+  · have hbeq : (hi == -1) = false := by simp [hh]
+    have hnot : ¬ ((hi == -1) = true) := by simp [hbeq]
+    rw [if_neg hnot]
+    rw [M.bind_app, M.pure_app]; dsimp only
+    rw [M.bind_app, hget]; dsimp only
+    rw [M.bind_app, hrec]
+
+theorem internalBisectLeft_enterRec_err
+    (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo hi n : Int)
+    (w w' : World) (sqItem : SlotFn) (e : PyErr)
+    (hsize : hi = -1 → pySequenceSize rt list w = .ok n w)
+    (hget : getSqItem list w = .ok sqItem w)
+    (hrec : enterRec " in _bisect.bisect_left" w = .err e w') :
+    internalBisectLeft rt enterRec list item lo hi key w = .err e w' := by
+  unfold internalBisectLeft
+  by_cases hh : hi = -1
+  · have hbeq : (hi == -1) = true := by simp [hh]
+    simp only [hbeq, if_pos, M.bind_app]
+    rw [hsize hh]; dsimp only; rw [hget]; dsimp only
+    rw [hrec]
+  · have hbeq : (hi == -1) = false := by simp [hh]
+    have hnot : ¬ ((hi == -1) = true) := by simp [hbeq]
+    rw [if_neg hnot]
+    rw [M.bind_app, M.pure_app]; dsimp only
+    rw [M.bind_app, hget]; dsimp only
+    rw [M.bind_app, hrec]
+
+/-- Failure paths of `_bisectmodule.c`: a `PySequence_Size` failure with `hi = -1`
+(`BisectHiMinusOne`), a `get_sq_item` failure, a `Py_EnterRecursiveCall` failure, and a
+key-call failure in `insort` all propagate the exception unchanged with the world the
+callback left, before any insertion. -/
+def BisectFailure : Prop :=
+  ∀ (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo hi n : Int)
+    (w w' : World),
+    (∀ e, (hi = -1 → pySequenceSize rt list w = .ok n w) →
+      getSqItem list w = .err e w' →
+      bisectRightImpl rt enterRec list item lo hi key w = .err e w' ∧
+      bisectLeftImpl rt enterRec list item lo hi key w = .err e w') ∧
+    (∀ sqItem e, (hi = -1 → pySequenceSize rt list w = .ok n w) →
+      getSqItem list w = .ok sqItem w →
+      enterRec " in _bisect.bisect_right" w = .err e w' →
+      internalBisectRight rt enterRec list item lo hi key w = .err e w') ∧
+    (∀ sqItem e, (hi = -1 → pySequenceSize rt list w = .ok n w) →
+      getSqItem list w = .ok sqItem w →
+      enterRec " in _bisect.bisect_left" w = .err e w' →
+      internalBisectLeft rt enterRec list item lo hi key w = .err e w') ∧
+    (∀ e x, key.is .none = false → pyCallOneArg rt key x w = .err e w' →
+      insortRightImpl rt enterRec list x lo hi key w = .err e w' ∧
+      insortLeftImpl rt enterRec list x lo hi key w = .err e w')
+
+theorem bisectFailure_proven : BisectFailure := by
+  intro rt enterRec list item key lo hi n w w'
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro e hsize hget
+    exact ⟨by rw [bisectRightImpl]; exact internalBisectRight_getSqItem_err rt enterRec list item key lo hi n w w' e hsize hget,
+      by rw [bisectLeftImpl]; exact internalBisectLeft_getSqItem_err rt enterRec list item key lo hi n w w' e hsize hget⟩
+  · intro sqItem e hsize hget hrec
+    exact internalBisectRight_enterRec_err rt enterRec list item key lo hi n w w' sqItem e hsize hget hrec
+  · intro sqItem e hsize hget hrec
+    exact internalBisectLeft_enterRec_err rt enterRec list item key lo hi n w w' sqItem e hsize hget hrec
+  · intro e x hnone hkeycall
+    have hnot : ¬ (key.is .none = true) := by simp [hnone]
+    constructor
+    · unfold insortRightImpl
+      rw [if_neg hnot]
+      rw [M.bind_app, hkeycall]
+    · unfold insortLeftImpl
+      rw [if_neg hnot]
+      rw [M.bind_app, hkeycall]
 
 end PyLean.Bisect
