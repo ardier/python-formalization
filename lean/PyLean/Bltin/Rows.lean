@@ -9,6 +9,7 @@ import PyLean.Bltin.Rows.CsAdd
 import PyLean.Bltin.Rows.CsToDouble
 import PyLean.Bltin.Rows.DelattrImpl
 import PyLean.Bltin.Rows.DivmodImpl
+import PyLean.Bltin.Rows.FilterNew
 import PyLean.Bltin.Rows.FormatImpl
 import PyLean.Bltin.Rows.Getattr
 import PyLean.Bltin.Rows.HasattrImpl
@@ -42,6 +43,7 @@ def entries : List Entry :=
   PyLean.Bltin.CsToDouble.entries ++
   PyLean.Bltin.DelattrImpl.entries ++
   PyLean.Bltin.DivmodImpl.entries ++
+  PyLean.Bltin.FilterNew.entries ++
   PyLean.Bltin.FormatImpl.entries ++
   PyLean.Bltin.Getattr.entries ++
   PyLean.Bltin.HasattrImpl.entries ++
@@ -70,6 +72,7 @@ def handlers : List Handler :=
    PyLean.Bltin.CsToDouble.handler,
    PyLean.Bltin.DelattrImpl.handler,
    PyLean.Bltin.DivmodImpl.handler,
+   PyLean.Bltin.FilterNew.handler,
    PyLean.Bltin.FormatImpl.handler,
    PyLean.Bltin.Getattr.handler,
    PyLean.Bltin.HasattrImpl.handler,
