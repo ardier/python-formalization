@@ -29,8 +29,9 @@ created; `override` is the identity of a subclass's `__call__`. `bound` is a `Me
 inductive Fn (α : Type) where
   | base (id : Nat)
   | notCallable
-  /-- A callable whose call raises. -/
-  | fails (e : PyExc)
+  /-- A callable whose call raises; `vc` says whether its type has
+  `Py_TPFLAGS_HAVE_VECTORCALL` and a slot (`PyVectorcall_Function` non-NULL). -/
+  | fails (e : PyExc) (vc : Bool)
   | bound (f : Fn α) (self : α)
   | pobj (override : Option Nat) (dict : Option (List (String × α))) (func : Fn α)
       (args : List (PArg α)) (kw : List (String × α)) (phcount : Nat)
@@ -210,7 +211,7 @@ def fillCall {α : Type} : List (PArg α) → List α → List α
 def callFn {α : Type} : Fn α → List α → List (String × α) → Py (Called α)
   | .base id, args, kw => .ok ⟨id, args, kw⟩
   | .notCallable, _, _ => .error (.typeError "~object is not callable")
-  | .fails e, _, _ => .error e
+  | .fails e _, _, _ => .error e
   | .bound f self, args, kw => callFn f (self :: args) kw
   | .pobj (some o) _ _ _ _ _, args, kw => .ok ⟨o, args, kw⟩
   | .pobj none _ func pargs pkw ph, args, kw =>

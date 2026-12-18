@@ -1,6 +1,8 @@
 import PyLean.CoreLibs.Functools.DescrProps
 import PyLean.CoreLibs.Functools.LruPtrProps
 import PyLean.CoreLibs.Functools.CompareProps
+import PyLean.TypeObj.Wrappers
+import PyLean.TypeObj.Interp
 
 /-!
 The remaining `Modules/_functoolsmodule.c` rows of CPython 3.15.2, each mirroring its C body:
@@ -70,17 +72,23 @@ inductive VSlot where
   | vectorcall
   deriving Repr, DecidableEq
 
-/-- `PyVectorcall_Function(pto->fn)` as far as `partial_setvectorcall` can see it: non-NULL
-when the callable's type has a vectorcall slot with a function in it. `vcBase id` is that answer
-for the base callables; a bound method always has `method_vectorcall` (`Objects/classobject.c:81`);
-a partial object has the slot `partial_new`/`partial_setstate` set from its own `fn`, and a
-non-callable or a callable that raises has none. -/
+/-- `PyVectorcall_Function(fn)`, `Include/internal/pycore_call.h:91-106`: non-NULL exactly
+when `Py_TYPE(fn)` has `Py_TPFLAGS_HAVE_VECTORCALL` and its vectorcall field is non-NULL.
+`vcBase id` is that answer for the base callables (a Python function or a type has it; an
+instance whose `__call__` is a Python slot does not); a `fails` callable carries its answer in
+`vc`; a bound method has `method_vectorcall` (`Objects/classobject.c:81`); a partial subclass
+that overrides `__call__` (`pobj (some _)`) does not inherit the flag (`Objects/typeobject.c:
+9005-9009`, cleared at `:12129-12133`), so it has no vectorcall function; an exact partial or a
+subclass without `__call__` (`pobj none`) has the `pto->vectorcall` its `partial_new` set from its
+own `fn` (`Modules/_functoolsmodule.c:575-587, :320`), which is `fnVectorcall` of that `fn`; a
+non-callable has none. -/
 def fnVectorcall {α : Type} (vcBase : Nat → Bool) : Fn α → Bool
   | .base id => vcBase id
   | .notCallable => false
-  | .fails _ => false
+  | .fails _ vc => vc
   | .bound _ _ => true
-  | .pobj _ _ inner _ _ _ => fnVectorcall vcBase inner
+  | .pobj (some _) _ _ _ _ _ => false
+  | .pobj none _ inner _ _ _ => fnVectorcall vcBase inner
 
 /-- `partial_setvectorcall` (Modules/_functoolsmodule.c:575-587): `PyVectorcall_Function(pto->fn)`
 on the wrapped function `func`; NULL stores NULL (:577-579), non-NULL stores `partial_vectorcall`
@@ -124,13 +132,17 @@ def PartialSetvectorcallBody : Prop :=
     partialSetVectorcall (α := α) (fun _ => true) (.base 0 : Fn α) = .vectorcall ∧
     partialSetVectorcall (α := α) (fun _ => false) (.base 0 : Fn α) = .none ∧
     (∀ f s, partialSetVectorcall (α := α) vcBase (.bound f s : Fn α) = .vectorcall) ∧
-    (∀ o d g a k p, partialSetVectorcall (α := α) vcBase (.pobj o d g a k p : Fn α) =
+    (∀ e vc, partialSetVectorcall (α := α) vcBase (.fails e vc : Fn α) =
+      if vc then .vectorcall else .none) ∧
+    (∀ o d g a k p, partialSetVectorcall (α := α) vcBase (.pobj (some o) d g a k p : Fn α) = .none) ∧
+    (∀ d g a k p, partialSetVectorcall (α := α) vcBase (.pobj none d g a k p : Fn α) =
       partialSetVectorcall (α := α) vcBase g)
 
 theorem partialSetVectorcallBody_proven : PartialSetvectorcallBody := by
   unfold PartialSetvectorcallBody
   intro α vcBase phv offset func pargs pkw ph args kw
-  refine ⟨fun h => ?_, fun h => ?_, fun hw hk => ?_, rfl, rfl, rfl, fun f s => rfl, fun o d g a k p => rfl⟩
+  refine ⟨fun h => ?_, fun h => ?_, fun hw hk => ?_, rfl, rfl, rfl, fun f s => rfl,
+    fun e vc => ?_, fun o d g a k p => rfl, fun d g a k p => rfl⟩
   · refine ⟨by simp [partialSetVectorcall, h], ?_⟩
     have hs : partialSetVectorcall vcBase func = .vectorcall := by simp [partialSetVectorcall, h]
     rw [hs]
@@ -163,6 +175,7 @@ theorem partialSetVectorcallBody_proven : PartialSetvectorcallBody := by
         have hs : partialSetVectorcall vcBase func = .none := by simp [partialSetVectorcall, hf]
         rw [hs]
         rfl
+  · cases vc <;> simp [partialSetVectorcall, fnVectorcall]
 
 /-! ### `keyobject_call` and `_functools_cmp_to_key_impl` -/
 
@@ -331,10 +344,10 @@ def partialNewC35 {α : Type} (vcBase : Nat → Bool)
 tuple (`func = none`) raises `TypeError("type 'partial' takes at least one argument")` before
 anything else (:168-172); the three validation errors come in the C order (:174-204); a non-partial
 or a partial with an instance `__dict__` keeps `func` and stores `new_args` with
-`phcount = phcount(new_args)` (:280-283, :287-293); a partial without `__dict__` with
+`phcount = phcount(new_args)` (:280-283); a partial without `__dict__` with
 `pto_phcount > 0` and nonempty new args runs the index loop (:247-279), giving its exact result and
 `phcount = pto_phcount_after_loop + phcount`; a read past `new_args` is `oobNewArgs`; otherwise the
-stored args are concatenated and `phcount` is the sum (:281-286); the keyword merge failure
+stored args are concatenated and `phcount` is the sum (:284-293); the keyword merge failure
 propagates (:309-312), and its success is `mergeKwC`; every successful result has `override =
 outer`, `placeholder = .ph` (:231) and `vectorcall = partialSetVectorcall vcBase fn` (:320). -/
 def PartialNewC35Body : Prop :=
@@ -596,11 +609,26 @@ and `_PyObject_GC_TRACK` when untracked. -/
 def tupleRecycle (m : TupleMeta) : TupleMeta :=
   { hashCached := false, tracked := true }
 
+/-- `_PyErr_ExceptionMatches(PyExc_StopIteration)` on the model's exceptions: the bare
+`.stopIteration`, or a `.named` subclass whose class name ends with `StopIteration` (user
+subclasses in the difftest are named `MyStopIteration`); anything else is false. -/
+def isStopIterationExc : PyExc → Bool
+  | .stopIteration => true
+  | .named cls _ => cls == "StopIteration" || cls.endsWith "StopIteration"
+  | _ => false
+
+/-- `_PyErr_ExceptionMatches(PyExc_TypeError)` on the model's exceptions: `.typeError _`, or
+a `.named` subclass whose class name ends with `TypeError` (`MyTypeError`). -/
+def isTypeErrorExc : PyExc → Bool
+  | .typeError _ => true
+  | .named cls _ => cls == "TypeError" || cls.endsWith "TypeError"
+  | _ => false
+
 /-- `PyObject_GetIter(seq)` (Modules/_functoolsmodule.c:1097): the iterator state, or the
-exception with whether it is a `TypeError` (which C replaces at :1099-1101). -/
+exception it raised (a `TypeError` or subclass is replaced at :1099-1101). -/
 inductive IterInit (σ : Type) where
   | ok (s : σ)
-  | error (e : PyExc) (isType : Bool)
+  | error (e : PyExc)
 
 /-- One `next(it)` call (`PyIter_Next`, :1118): an item, exhaustion, or an exception the
 iterator raised. -/
@@ -609,8 +637,8 @@ inductive RawNext (σ α : Type) where
   | stop (s : σ)
   | raise (e : PyExc) (s : σ)
 
-/-- What `PyIter_Next` returns: `StopIteration` is cleared and becomes exhaustion, any other
-exception propagates. -/
+/-- What `PyIter_Next` returns: `StopIteration` (or a subclass, `Objects/abstract.c:2886`)
+is cleared and becomes exhaustion, any other exception propagates. -/
 inductive PullRes (σ α : Type) where
   | item (x : α) (s : σ)
   | end (s : σ)
@@ -619,8 +647,7 @@ inductive PullRes (σ α : Type) where
 def pyIterNext {σ α : Type} : RawNext σ α → PullRes σ α
   | .item x s => .item x s
   | .stop s => .end s
-  | .raise .stopIteration s => .end s
-  | .raise e s => .error e s
+  | .raise e s => if isStopIterationExc e then .end s else .error e s
 
 /-- A run of `_functools_reduce_impl`: the result, the trace of args-tuple calls (tuple id,
 contents), and the recycled tuple state after each successful call. -/
@@ -674,9 +701,90 @@ def reduceC35 {σ α : Type}
     (getIter : IterInit σ) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α) :
     ReduceRun α :=
   match getIter with
-  | .error e isType =>
-    ⟨.error (if isType then .typeError "reduce() arg 2 must support iteration" else e), [], []⟩
+  | .error e =>
+    ⟨.error (if isTypeErrorExc e then .typeError "reduce() arg 2 must support iteration" else e), [], []⟩
   | .ok s0 => reduceCLoopPull f pull fuel initial s0 ⟨false, true⟩ 0 1 true [] []
+
+/-- A pure callable `g` for the general-fold statement: it ignores the tuple and state and
+always reports the args tuple still unique. -/
+def pureF {σ α : Type} (g : α → α → α) :
+    Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta :=
+  fun _ a b s tm => (.ok (g a b, true), s, tm)
+
+/-- `next(it)` over a plain list. -/
+def purePull {α : Type} : List α → RawNext (List α) α
+  | [] => .stop []
+  | x :: rest => .item x rest
+
+/-- `g` as a `Py`-returning reduce callback. -/
+def pureG {α : Type} (g : α → α → α) : α → α → Py α := fun a b => .ok (g a b)
+
+/-- The calls of the left fold of `g` over `xs` starting from `initial`: each pair passed to
+`g`, in order (none for a one-item iterable without initial). -/
+def pureTrace {α : Type} (g : α → α → α) : Option α → List α → List (List α)
+  | none, [] => []
+  | none, [x] => []
+  | none, x :: y :: rest => [x, y] :: pureTrace g (some (g x y)) rest
+  | some v, [] => []
+  | some v, x :: rest => [v, x] :: pureTrace g (some (g v x)) rest
+
+theorem reduceCLoopPull_pure_step {α : Type} (g : α → α → α) (x : α) (xs : List α)
+    (res : Option α) (trace : List (Nat × List α)) (recycled : List (Nat × TupleMeta)) :
+    reduceCLoopPull (pureF (σ := List α) g) purePull (xs.length + 2) res (x :: xs)
+      (⟨false, true⟩ : TupleMeta) 0 1 true trace recycled =
+    match res with
+    | none =>
+      reduceCLoopPull (pureF (σ := List α) g) purePull (xs.length + 1) (some x) xs
+        (⟨false, true⟩ : TupleMeta) 0 1 true trace recycled
+    | some v =>
+      reduceCLoopPull (pureF (σ := List α) g) purePull (xs.length + 1) (some (g v x)) xs
+        (⟨false, true⟩ : TupleMeta) 0 1 true (trace ++ [(0, [v, x])])
+        (recycled ++ [(0, (⟨false, true⟩ : TupleMeta))]) := by
+  cases res <;> simp [reduceCLoopPull, pyIterNext, purePull, pureF, tupleRecycle]
+
+theorem reduceCLoopPull_pure {α : Type} (g : α → α → α) :
+    ∀ (xs : List α) (res : Option α) (trace : List (Nat × List α))
+      (recycled : List (Nat × TupleMeta)),
+      reduceCLoopPull (pureF (σ := List α) g) purePull (xs.length + 1) res xs
+        (⟨false, true⟩ : TupleMeta) 0 1 true trace recycled =
+      ⟨reduceCLoop (pureG g) res xs none, trace ++ (pureTrace g res xs).map (fun a => (0, a)),
+        recycled ++ (pureTrace g res xs).map (fun _ => (0, (⟨false, true⟩ : TupleMeta)))⟩ := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro res trace recycled
+    cases res <;> simp [reduceCLoopPull, pyIterNext, purePull, reduceCLoop, pureTrace]
+  | cons x xs ih =>
+    intro res trace recycled
+    cases res with
+    | none =>
+      cases xs with
+      | nil =>
+        simp [reduceCLoopPull, pyIterNext, purePull, pureF, reduceCLoop, pureTrace, pureG]
+      | cons y rest =>
+        rw [show (x :: y :: rest).length + 1 = (y :: rest).length + 2 by simp]
+        rw [reduceCLoopPull_pure_step g x (y :: rest) none trace recycled]
+        rw [ih (some x) trace recycled]
+        simp [reduceCLoop, pureTrace, pureG, List.append_assoc]
+    | some v =>
+      rw [show (x :: xs).length + 1 = xs.length + 2 by simp]
+      rw [reduceCLoopPull_pure_step g x xs (some v) trace recycled]
+      dsimp only
+      rw [ih (some (g v x)) (trace ++ [(0, [v, x])])
+        (recycled ++ [(0, (⟨false, true⟩ : TupleMeta))])]
+      simp [reduceCLoop, pureTrace, pureG, bind, Except.bind, pure, Except.pure]
+
+theorem reducePureRun {α : Type} (g : α → α → α) (initial : Option α) (xs : List α) :
+    let run := reduceC35 (pureF (σ := List α) g) (.ok xs) purePull (xs.length + 1) initial
+    run.result = reduceCLoop (pureG g) initial xs none ∧
+    run.trace = (pureTrace g initial xs).map (fun args => (0, args)) ∧
+    run.recycled = (pureTrace g initial xs).map (fun _ => (0, (⟨false, true⟩ : TupleMeta))) := by
+  have h := reduceCLoopPull_pure g xs initial [] []
+  have h2 : reduceC35 (pureF (σ := List α) g) (.ok xs) purePull (xs.length + 1) initial =
+      reduceCLoopPull (pureF (σ := List α) g) purePull (xs.length + 1) initial xs
+        (⟨false, true⟩ : TupleMeta) 0 1 true [] [] := rfl
+  rw [h2, h]
+  simp [pureG]
 
 /-- `_functools_reduce_impl` for every iterator, callback and initial value: a TypeError from
 `PyObject_GetIter` becomes the fixed message, another `__iter__` exception propagates; a
@@ -692,11 +800,11 @@ and fresh metadata. -/
 def ReduceC35Body : Prop :=
   (∀ (σ α : Type)
     (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
-    (e : PyExc) (isType : Bool) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
-    (reduceC35 f (.error e isType) pull fuel initial).result =
-      .error (if isType then .typeError "reduce() arg 2 must support iteration" else e) ∧
-    (reduceC35 f (.error e isType) pull fuel initial).trace = [] ∧
-    (reduceC35 f (.error e isType) pull fuel initial).recycled = []) ∧
+    (e : PyExc) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
+    (reduceC35 f (.error e) pull fuel initial).result =
+      .error (if isTypeErrorExc e then .typeError "reduce() arg 2 must support iteration" else e) ∧
+    (reduceC35 f (.error e) pull fuel initial).trace = [] ∧
+    (reduceC35 f (.error e) pull fuel initial).recycled = []) ∧
   (∀ (σ α : Type)
     (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
     (s0 : σ) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
@@ -704,10 +812,10 @@ def ReduceC35Body : Prop :=
     (∀ s1, pull s0 = .stop s1 →
       run.result = (match initial with | none => .error emptyReduce | some v => .ok v) ∧
       run.trace = [] ∧ run.recycled = []) ∧
-    (∀ s1, pull s0 = .raise .stopIteration s1 →
+    (∀ e s1, isStopIterationExc e = true → pull s0 = .raise e s1 →
       run.result = (match initial with | none => .error emptyReduce | some v => .ok v) ∧
       run.trace = [] ∧ run.recycled = []) ∧
-    (∀ e s1, e ≠ .stopIteration → pull s0 = .raise e s1 →
+    (∀ e s1, isStopIterationExc e = false → pull s0 = .raise e s1 →
       run.result = .error e ∧ run.trace = [] ∧ run.recycled = []) ∧
     (∀ s1 x s2 y r u s3 tm s3', initial = none → pull s0 = .item x s1 → pull s1 = .item y s2 →
       f 0 x y s2 ⟨false, true⟩ = (.ok (r, u), s3, tm) → pull s3 = .stop s3' →
@@ -731,20 +839,30 @@ def ReduceC35Body : Prop :=
       f 0 v x s1 ⟨false, true⟩ = (.ok (r, true), s2, tm) →
       pull s2 = .item y s3 →
       f 0 r y s3 ⟨false, true⟩ = (.ok (r2, u2), s4, tm2) → pull s4 = .stop s4' →
-      run.trace.map Prod.fst = [0, 0] ∧ run.recycled.map Prod.fst = [0, 0]))
+      run.trace.map Prod.fst = [0, 0] ∧ run.recycled.map Prod.fst = [0, 0])) ∧
+  (∀ (α : Type) (g : α → α → α) (initial : Option α) (xs : List α),
+    let run := reduceC35 (pureF (σ := List α) g) (.ok xs) purePull (xs.length + 1) initial
+    run.result = reduceCLoop (pureG g) initial xs none ∧
+    run.trace = (pureTrace g initial xs).map (fun args => (0, args)) ∧
+    run.recycled = (pureTrace g initial xs).map (fun _ => (0, (⟨false, true⟩ : TupleMeta)))) ∧
+  (∀ (α : Type) (g : α → α → α) (x : α),
+    let run := reduceC35 (pureF (σ := List α) g) (.ok [x]) purePull 2 none
+    run.result = .ok x ∧ run.trace = [] ∧ run.recycled = [])
 
 theorem reduceC35Body_proven : ReduceC35Body := by
-  refine ⟨?_, ?_⟩
-  · intro σ α f e isType pull fuel initial
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro σ α f e pull fuel initial
     unfold reduceC35
-    cases isType <;> simp
+    cases h : isTypeErrorExc e <;> simp [h]
   · intro σ α f s0 pull fuel initial
     unfold reduceC35
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro s1 h; simp [reduceCLoopPull, pyIterNext, h]
-    · intro s1 h; simp [reduceCLoopPull, pyIterNext, h]
-    · intro e s1 hne h
-      have hpy : pyIterNext (pull s0) = .error e s1 := by simp [pyIterNext, h, hne]
+    · intro e s1 hs h
+      have hpy : pyIterNext (pull s0) = .end s1 := by simp [pyIterNext, h, hs]
+      simp [reduceCLoopPull, hpy]
+    · intro e s1 hs h
+      have hpy : pyIterNext (pull s0) = .error e s1 := by simp [pyIterNext, h, hs]
       simp [reduceCLoopPull, hpy]
     · intro s1 x s2 y r u s3 tm s3' hinit h1 h2 hf h3
       subst hinit
@@ -773,6 +891,12 @@ theorem reduceC35Body_proven : ReduceC35Body := by
       have hpy2 : pyIterNext (pull s2) = .item y s3 := by simp [pyIterNext, h2]
       have hpy4 : pyIterNext (pull s4) = .end s4' := by simp [pyIterNext, h4]
       simp [reduceCLoopPull, hpy1, hpy2, hf, hf2, hpy4, tupleRecycle]
+  · intro α g initial xs
+    exact reducePureRun g initial xs
+  · intro α g x
+    have h := reducePureRun g none [x]
+    simp only [List.length_cons, List.length_nil, Nat.add_zero, Nat.reduceAdd] at h
+    simpa [reduceCLoop, pureTrace, pureG] using h
 
 /-! ### `lru_cache_new` -/
 
@@ -960,6 +1084,52 @@ def lruCacheCallC {K V : Type} [DecidableEq K] (self : LruSelfC K V)
     let r := callNone self.f fuel key misses
     (r.1, s, r.2)
 
+/-- The wrapper `lru_cache_new` builds for the function `f`, faults `F` and `None` value `dflt`:
+the `wrapper` it selects for `new.mode`, the bounded configuration whose `maxsize` is the stored
+`new.maxsize` (the same `n` as the mode for bounded, 0 for uncached), and that one function and
+fault set in both the configuration and the wrapper's fields (:1680-1685 store `wrapper`, `func`,
+`maxsize` once each). -/
+def lruSelfOf {K V : Type} (new : LruNewC) (f : K → Nat → Prog K V) (F : Faults K)
+    (dflt : V) : LruSelfC K V :=
+  { wrapper := wrapperKindOf new.mode,
+    cfg := { maxsize := if new.maxsize > 0 then new.maxsize.toNat else 0, f := f, F := F, none := dflt },
+    f := f, F := F }
+
+theorem lruCacheNewC_mode_maxsize {typedTest : Py Bool} {funcCallable : Bool} {maxArg : MaxArgC}
+    {new : LruNewC} (h : lruCacheNewC typedTest funcCallable maxArg = .ok new) :
+    (new.mode = .uncached → new.maxsize = 0) ∧
+    (new.mode = .infinite → new.maxsize = -1) ∧
+    (∀ n, new.mode = .bounded n → 0 < n ∧ new.maxsize = n) := by
+  cases typedTest with
+  | error e => simp [lruCacheNewC] at h
+  | ok typed =>
+    cases funcCallable with
+    | false => simp [lruCacheNewC] at h
+    | true =>
+      cases maxArg with
+      | none =>
+        simp [lruCacheNewC] at h
+        cases h
+        exact ⟨(fun hm => by cases hm), (fun _ => rfl), (fun n hm => by cases hm)⟩
+      | other => simp [lruCacheNewC] at h
+      | index name v =>
+        cases v with
+        | error e => simp [lruCacheNewC] at h
+        | ok n =>
+          by_cases hout : n > ssizeMax ∨ n < ssizeMin
+          · simp [lruCacheNewC, hout] at h
+          · by_cases hle : n ≤ 0
+            · simp [lruCacheNewC, hout, hle] at h
+              cases h
+              exact ⟨(fun _ => rfl), (fun hm => by cases hm), (fun m hm => by cases hm)⟩
+            · simp [lruCacheNewC, hout, hle] at h
+              cases h
+              exact ⟨(fun hm => by cases hm), (fun hm => by cases hm),
+                (fun m hm => by
+                  cases hm
+                  have hn : 0 < n := by omega
+                  exact ⟨hn, rfl⟩)⟩
+
 /-- `lru_cache_call` for every wrapper built by `lru_cache_new`: the wrapper field stored by
 `lru_cache_new` is the one `wrapperKindOf` names for its mode (`None` -> infinite, index 0 ->
 uncached, positive -> bounded), and the call runs exactly that wrapper on the object: the uncached
@@ -968,10 +1138,13 @@ infinite wrapper runs `callInf` and leaves misses untouched, the bounded wrapper
 leaves misses untouched; the result and state are the chosen wrapper's. -/
 def LruCacheCallBody : Prop :=
   ∀ (K V : Type) [Inhabited V] [DecidableEq K] (typedTest : Py Bool) (funcCallable : Bool)
-    (maxArg : MaxArgC) (new : LruNewC) (cfg : Cfg K V) (f : K → Nat → Prog K V) (F : Faults K)
+    (maxArg : MaxArgC) (new : LruNewC) (f : K → Nat → Prog K V) (F : Faults K) (dflt : V)
     (fuel : Nat) (key : K) (s : CLru K V) (misses : Nat),
     lruCacheNewC typedTest funcCallable maxArg = .ok new →
-    let self : LruSelfC K V := { wrapper := wrapperKindOf new.mode, cfg := cfg, f := f, F := F }
+    let self := lruSelfOf new f F dflt
+    (new.mode = .uncached → new.maxsize = 0) ∧
+    (new.mode = .infinite → new.maxsize = -1) ∧
+    (∀ n, new.mode = .bounded n → 0 < n ∧ new.maxsize = n) ∧
     self.wrapper = wrapperKindOf new.mode ∧
     (new.mode = .uncached →
       lruCacheCallC self fuel key s misses =
@@ -980,17 +1153,56 @@ def LruCacheCallBody : Prop :=
       lruCacheCallC self fuel key s misses =
         ((callInf f F fuel key s).1, (callInf f F fuel key s).2, misses)) ∧
     (∀ n, new.mode = .bounded n →
+      self.cfg.maxsize = n.toNat ∧ self.cfg.f = f ∧ self.cfg.F = F ∧
       lruCacheCallC self fuel key s misses =
-        ((callC cfg fuel key s).1, (callC cfg fuel key s).2, misses)) ∧
+        ((callC self.cfg fuel key s).1, (callC self.cfg fuel key s).2, misses)) ∧
+    (∀ n, new.mode = .bounded n → 0 < n →
+      let self2 := lruSelfOf new (fun _ _ => .ret dflt) (noFaults K) dflt
+      let (r1, s1, _) := lruCacheCallC self2 2 key emptyC 0
+      let (r2, s2, _) := lruCacheCallC self2 2 key s1 0
+      r1 = .ok dflt ∧ r2 = .ok dflt ∧ s1.hits = 0 ∧ s1.misses = 1 ∧ s1.cache.length = 1 ∧
+      s2.hits = 1 ∧ s2.misses = 1 ∧ s2.cache.length = 1) ∧
+    (new.mode = .infinite →
+      let self2 := lruSelfOf new (fun _ _ => .ret dflt) (noFaults K) dflt
+      let (r1, s1, _) := lruCacheCallC self2 2 key emptyC 0
+      let (r2, s2, _) := lruCacheCallC self2 2 key s1 0
+      r1 = .ok dflt ∧ r2 = .ok dflt ∧ s1.hits = 0 ∧ s1.misses = 1 ∧ s1.cache.length = 1 ∧
+      s2.hits = 1 ∧ s2.misses = 1 ∧ s2.cache.length = 1) ∧
+    (new.mode = .uncached →
+      let self2 := lruSelfOf new (fun _ _ => .ret dflt) (noFaults K) dflt
+      let (r1, _, m1) := lruCacheCallC self2 2 key emptyC 0
+      let (r2, _, m2) := lruCacheCallC self2 2 key emptyC m1
+      r1 = .ok dflt ∧ r2 = .ok dflt ∧ m1 = 1 ∧ m2 = 2) ∧
     (wrapperKindOf .uncached = .uncached ∧ wrapperKindOf .infinite = .infinite ∧
       ∀ n, wrapperKindOf (.bounded n) = .bounded)
 
 theorem lruCacheCallBody_proven : LruCacheCallBody := by
-  intro K V _ _ typedTest funcCallable maxArg new cfg f F fuel key s misses hnew
-  refine ⟨rfl, ?_, ?_, ?_, rfl, rfl, fun n => rfl⟩
-  · intro hm; rw [hm]; simp [lruCacheCallC, wrapperKindOf]
-  · intro hm; rw [hm]; simp [lruCacheCallC, wrapperKindOf]
-  · intro n hm; rw [hm]; simp [lruCacheCallC, wrapperKindOf]
+  intro K V _ _ typedTest funcCallable maxArg new f F dflt fuel key s misses hnew
+  have hcons := lruCacheNewC_mode_maxsize hnew
+  dsimp only
+  refine ⟨hcons.1, hcons.2.1, hcons.2.2, rfl, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, fun n => rfl⟩
+  · intro hm
+    simp [lruCacheCallC, lruSelfOf, hm, wrapperKindOf]
+  · intro hm
+    simp [lruCacheCallC, lruSelfOf, hm, wrapperKindOf]
+  · intro n hm
+    have hn := (hcons.2.2 n hm).1
+    have hmax := (hcons.2.2 n hm).2
+    have hpos : new.maxsize > 0 := by omega
+    simp [lruCacheCallC, lruSelfOf, hm, wrapperKindOf, hpos, hmax]
+    intro hle
+    omega
+  · intro n hm _
+    have hn := (hcons.2.2 n hm).1
+    have hmax := (hcons.2.2 n hm).2
+    have hpos : new.maxsize > 0 := by omega
+    simp [lruCacheCallC, lruSelfOf, hm, wrapperKindOf, hpos, hmax, callC, runC, noFaults,
+      emptyC, dropLastP]
+  · intro hm
+    simp [lruCacheCallC, lruSelfOf, hm, wrapperKindOf, callInf, runInf, noFaults, emptyC,
+      setKey, dropLastP]
+  · intro hm
+    simp [lruCacheCallC, lruSelfOf, hm, wrapperKindOf, callNone, runNone]
 
 /-! ### `cache_info` -/
 
@@ -1031,46 +1243,241 @@ theorem lruCacheInfoBody_proven : LruCacheInfoBody := by
 
 /-! ### `lru_cache_reduce`, `lru_cache_copy`, `lru_cache_deepcopy` -/
 
+/-- The world of an exact `functools._lru_cache_wrapper` instance with the given instance
+attributes: type cell 0 (generic `tp_getattro`, `tp_dictoffset != 0`), instance cell 1 and its
+`__dict__` cell 2. -/
+def lruWrapperType : TypeObj.TypeData :=
+  { name := "functools._lru_cache_wrapper", qualname := "functools._lru_cache_wrapper",
+    mro := some [0],
+    slots := [(TypeObj.Slot.tp_getattro, TypeObj.SlotFn.c TypeObj.CFn.object)],
+    dictoffset := 1, heap := true }
+
+def lruWrapperWorld (attrs : List (String × TypeObj.Val)) : TypeObj.World :=
+  { heap := #[
+      .ty 0 lruWrapperType,
+      .val { cls := 0, dict := some 2, body := .plain },
+      .val { body := .dict (attrs.map fun p => (TypeObj.Val.str p.1, p.2)) } ] }
+
+theorem lruWrapperWorld_get0 (attrs) :
+    (lruWrapperWorld attrs).get 0 = .ty 0 lruWrapperType := rfl
+
+theorem lruWrapperWorld_get1 (attrs) :
+    (lruWrapperWorld attrs).get 1 = .val { cls := 0, dict := some 2, body := .plain } := rfl
+
+theorem lruWrapperWorld_get2 (attrs) :
+    (lruWrapperWorld attrs).get 2 =
+      .val { body := .dict (attrs.map fun p => (TypeObj.Val.str p.1, p.2)) } := rfl
+
+theorem lruWrapper_typeOf1 (attrs) :
+    TypeObj.typeOf (lruWrapperWorld attrs) (.obj 1) = 0 := by
+  simp [TypeObj.typeOf, lruWrapperWorld_get1]
+
+theorem lruWrapper_tdata0 (attrs) :
+    TypeObj.tdata (lruWrapperWorld attrs) 0 = lruWrapperType := by
+  simp [TypeObj.tdata, lruWrapperWorld_get0]
+
+theorem lruWrapper_slot (attrs) :
+    TypeObj.slotOf (lruWrapperWorld attrs) 0 .tp_getattro = some (.c .object) := rfl
+
+theorem lruWrapper_findInMro (attrs) :
+    TypeObj.findInMro (lruWrapperWorld attrs) 0 "__qualname__" = none := by
+  simp [TypeObj.findInMro, TypeObj.findInMroList, lruWrapper_tdata0, lruWrapperType,
+    TypeObj.NameDict.get?]
+
+theorem lruWrapper_instDictAddr (attrs) :
+    TypeObj.instDictAddr (lruWrapperWorld attrs) (.obj 1) = some 2 := by
+  simp [TypeObj.instDictAddr, lruWrapperWorld_get1]
+
+theorem lruWrapper_hasDictPtr (attrs) :
+    TypeObj.hasDictPtr (lruWrapperWorld attrs) (.obj 1) = true := by
+  simp [TypeObj.hasDictPtr, lruWrapper_typeOf1, lruWrapper_tdata0, lruWrapperType]
+
+theorem lruWrapper_heapSize (attrs) : (lruWrapperWorld attrs).heap.size = 3 := rfl
+
+theorem lruWrapper_tdataAttr (attrs) :
+    TypeObj.tdata (lruWrapperWorld attrs) TypeObj.B.AttributeError = default := by
+  unfold TypeObj.tdata
+  have hget : (lruWrapperWorld attrs).get TypeObj.B.AttributeError = default := by
+    simp [TypeObj.World.get, lruWrapperWorld, TypeObj.B.AttributeError]
+  rw [hget]
+  rfl
+
+theorem lruWrapper_isSubtypeAttr (attrs) :
+    TypeObj.isSubtype (lruWrapperWorld attrs) TypeObj.B.AttributeError TypeObj.B.AttributeError = true := by
+  unfold TypeObj.isSubtype
+  rw [lruWrapper_tdataAttr]
+  rw [show (default : TypeObj.TypeData).mro = none from rfl]
+  unfold TypeObj.baseChain
+  simp [lruWrapper_heapSize]
+
+theorem lruWrapper_dictOf (attrs) :
+    TypeObj.dictOf (lruWrapperWorld attrs) (.obj 2) =
+      some (attrs.map fun p => (TypeObj.Val.str p.1, p.2)) := by
+  simp [TypeObj.dictOf, TypeObj.payloadOf, lruWrapperWorld_get2]
+
 /-- `lru_cache_reduce` (Modules/_functoolsmodule.c:1815-1818):
-`PyObject_GetAttrString(self, "__qualname__")`; `getAttr` is that attribute lookup, which can
-raise or run Python code. -/
-def lruReduceAttr {α β : Type} (getAttr : α → String → Py β) (self : α) : Py β :=
-  getAttr self "__qualname__"
+`PyObject_GetAttrString(self, "__qualname__")`, mirrored by the library entry point
+`pyGetAttrString` (TypeObj/Wrappers.lean:16) over `pyGetAttr` (TypeObj/Attr.lean:786). -/
+def lruReduceAttr (rt : TypeObj.Rt) (self : TypeObj.Val) : TypeObj.M TypeObj.Val :=
+  TypeObj.pyGetAttrString rt self "__qualname__"
 
-/-- A wrapper's instance attributes and the lookup `__qualname__` on them: the value when the
-name is present, the AttributeError message of a missing attribute otherwise. -/
-def lruReduceAttrs {α : Type} (attrs : List (String × α)) : Py α :=
-  match attrs.lookup "__qualname__" with
-  | some v => .ok v
-  | none => .error (.named "AttributeError" "'functools._lru_cache_wrapper' object has no attribute '__qualname__'")
+/-- The class and message of an error result. -/
+def lruErrInfo {α : Type} : TypeObj.R α → Option (TypeObj.Addr × String)
+  | .err (.exc c m _) _ => some (c, m)
+  | _ => none
 
-/-- `lru_cache_reduce` for every attribute lookup and wrapper: the result is the lookup's outcome,
-the same object or exception; for any attribute list the `__qualname__` value is returned when
-present and its absence raises `AttributeError("'functools._lru_cache_wrapper' object has no
-attribute '__qualname__'")`. -/
+theorem dictLookup_qualname (attrs : List (String × TypeObj.Val)) :
+    TypeObj.dictLookup (attrs.map fun p => (TypeObj.Val.str p.1, p.2))
+      (TypeObj.Val.str "__qualname__") = attrs.lookup "__qualname__" := by
+  induction attrs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨k, v⟩
+    simp only [List.map_cons, TypeObj.dictLookup, List.lookup_cons]
+    by_cases hk : k = "__qualname__"
+    · subst hk; simp [TypeObj.Val.is]
+    · have hne : (TypeObj.Val.str k).is (TypeObj.Val.str "__qualname__") = false := by
+        simp [TypeObj.Val.is, hk]
+      have hk' : ("__qualname__" == k) = false := by
+        have hk2 : "__qualname__" ≠ k := fun h => hk h.symm
+        simp [hk2]
+      simp [hne, hk', hk, ih]
+
+theorem lru_alloc_app (w : TypeObj.World) (t : TypeObj.Addr) (b : TypeObj.Payload) :
+    TypeObj.alloc t b w = .ok (.obj w.heap.size)
+      { w with heap := w.heap.push (.val { cls := t, body := b }) } := rfl
+
+theorem attachContext_ok (x v : TypeObj.Val) (n : TypeObj.Name) (w : TypeObj.World) :
+    ∃ w', TypeObj.attachContext x v n w = .ok () w' := by
+  unfold TypeObj.attachContext
+  simp only [TypeObj.M.bind_app, TypeObj.getW_app]
+  split
+  · exact ⟨w, by simp [TypeObj.M.pure_app]⟩
+  · cases x with
+    | obj a => exact ⟨_, rfl⟩
+    | _ => exact ⟨w, by simp [TypeObj.M.pure_app]⟩
+
+theorem setAttributeErrorContext_none_err {α : Type} (v : TypeObj.Val) (n : TypeObj.Name)
+    (c : TypeObj.Addr) (m : String) (w : TypeObj.World)
+    (h : TypeObj.excMatches w (.exc c m none) TypeObj.B.AttributeError = true) :
+    ∃ x w', TypeObj.setAttributeErrorContext (α := α) v n (.exc c m none) w =
+      .err (.exc c m (some x)) w' := by
+  unfold TypeObj.setAttributeErrorContext
+  simp only [TypeObj.M.bind_app, TypeObj.getW_app, h, ite_true]
+  simp only [TypeObj.excObject, lru_alloc_app, TypeObj.M.bind_app, TypeObj.M.pure_app]
+  obtain ⟨w', hw'⟩ := attachContext_ok (.obj w.heap.size) v n
+    { w with heap := w.heap.push (.val { cls := c, body := .exc { args := [TypeObj.Val.str m] } }) }
+  exact ⟨.obj w.heap.size, w', by simp only [hw', TypeObj.M.bind_app, TypeObj.raise_app]⟩
+
+theorem setAttributeErrorContext_some_err {α : Type} (v : TypeObj.Val) (n : TypeObj.Name)
+    (c : TypeObj.Addr) (m : String) (x : TypeObj.Val) (w : TypeObj.World) :
+    ∃ x' w', TypeObj.setAttributeErrorContext (α := α) v n (.exc c m (some x)) w =
+      .err (.exc c m (some x')) w' := by
+  unfold TypeObj.setAttributeErrorContext
+  simp only [TypeObj.M.bind_app, TypeObj.getW_app]
+  by_cases h : TypeObj.excMatches w (.exc c m (some x)) TypeObj.B.AttributeError
+  · simp only [h, ite_true]
+    simp only [TypeObj.excObject, TypeObj.M.pure_app, TypeObj.M.bind_app]
+    obtain ⟨w', hw'⟩ := attachContext_ok x v n w
+    exact ⟨x, w', by simp only [hw', TypeObj.M.bind_app, TypeObj.raise_app]⟩
+  · exact ⟨x, w, by simp [h, TypeObj.raise]⟩
+
+theorem lruWrapper_instDictGet (attrs) :
+    TypeObj.instDictGet (lruWrapperWorld attrs) (.obj 1) "__qualname__" =
+      attrs.lookup "__qualname__" := by
+  unfold TypeObj.instDictGet
+  simp only [lruWrapper_hasDictPtr, lruWrapper_instDictAddr, lruWrapper_dictOf,
+    dictLookup_qualname, eq_self_iff_true, ite_true]
+
+/-- `lru_cache_reduce` for every instance attribute list of an exact
+`functools._lru_cache_wrapper` (the world `lruWrapperWorld`): the library attribute lookup
+returns the stored `__qualname__` value unchanged when present, and when absent raises
+`AttributeError("'functools._lru_cache_wrapper' object has no attribute '__qualname__'")` through
+`PyObject_GetAttrString` / `pyGetAttr`'s `tp_getattro = PyObject_GenericGetAttr` path. -/
 def LruReduceBody : Prop :=
-  ∀ (α β : Type) (self : α) (getAttr : α → String → Py β) (e : PyExc),
-    (getAttr self "__qualname__" = .error e → lruReduceAttr getAttr self = .error e) ∧
-    (∀ v, getAttr self "__qualname__" = .ok v → lruReduceAttr getAttr self = .ok v) ∧
-    ∀ (attrs : List (String × α)),
-      (∀ v, attrs.lookup "__qualname__" = some v → lruReduceAttrs attrs = .ok v) ∧
-      (attrs.lookup "__qualname__" = none →
-        lruReduceAttrs attrs =
-          .error (.named "AttributeError"
-            "'functools._lru_cache_wrapper' object has no attribute '__qualname__'"))
+  let rt := TypeObj.rtOf (fun _ _ _ _ => TypeObj.raise .fuel) 1
+  ∀ (attrs : List (String × TypeObj.Val)),
+    (∀ v, attrs.lookup "__qualname__" = some v →
+      lruReduceAttr rt (.obj 1) (lruWrapperWorld attrs) =
+        .ok v (lruWrapperWorld attrs)) ∧
+    (attrs.lookup "__qualname__" = none →
+      lruErrInfo (lruReduceAttr rt (.obj 1) (lruWrapperWorld attrs)) =
+        some (TypeObj.B.AttributeError,
+          "'functools._lru_cache_wrapper' object has no attribute '__qualname__'"))
+
+theorem lruAttrMsg_eq :
+    (toString "'" ++ toString (String.ofList (TypeObj.cutUtf8 100 "functools._lru_cache_wrapper".toList)) ++
+      toString "' object has no attribute '" ++ toString "__qualname__" ++ toString "'") =
+    "'functools._lru_cache_wrapper' object has no attribute '__qualname__'" := by
+  decide
 
 theorem lruReduceBody_proven : LruReduceBody := by
-  intro α β self getAttr e
-  refine ⟨fun h => by simp [lruReduceAttr, h], fun v h => by simp [lruReduceAttr, h], fun attrs => ?_⟩
-  cases h : attrs.lookup "__qualname__" with
-  | none =>
-    constructor
-    · intro v hv; simp at hv
-    · intro _; simp [lruReduceAttrs, h]
-  | some v =>
-    constructor
-    · intro w hw; simp at hw; subst hw; simp [lruReduceAttrs, h]
-    · intro hn; simp at hn
+  intro attrs
+  have hlook := dictLookup_qualname attrs
+  constructor
+  · intro v h
+    simp [lruReduceAttr, TypeObj.pyGetAttrString, TypeObj.rtOf, TypeObj.pyGetAttr,
+      TypeObj.callGetattro, TypeObj.genericGetAttr, TypeObj.genericGetAttrSup,
+      TypeObj.genericGetAttrTail, TypeObj.instDictGet, lruWrapper_hasDictPtr,
+      lruWrapper_instDictAddr, lruWrapper_dictOf, lruWrapper_findInMro,
+      lruWrapper_slot, lruWrapper_typeOf1, lruWrapper_tdata0, lruWrapperType,
+      TypeObj.slotOf, hlook, h]
+  · intro hnone
+    let msg := "'functools._lru_cache_wrapper' object has no attribute '__qualname__'"
+    let rtb := TypeObj.rtOf (fun _ _ _ _ => TypeObj.raise .fuel) 0
+    have hattr : TypeObj.excMatches (lruWrapperWorld attrs)
+        (.exc TypeObj.B.AttributeError msg none) TypeObj.B.AttributeError = true := by
+      simp only [TypeObj.excMatches]
+      exact lruWrapper_isSubtypeAttr attrs
+    obtain ⟨x1, w1, h1⟩ := setAttributeErrorContext_none_err (α := Option TypeObj.Val)
+      (.obj 1) "__qualname__"
+      TypeObj.B.AttributeError msg (lruWrapperWorld attrs) hattr
+    have htail : TypeObj.genericGetAttrTail rtb (.obj 1) "__qualname__" none none false
+        (lruWrapperWorld attrs) =
+        .err (.exc TypeObj.B.AttributeError msg (some x1)) w1 := by
+      unfold TypeObj.genericGetAttrTail
+      dsimp only
+      simp only [rtb, TypeObj.getW_app, TypeObj.M.bind_app, lruWrapper_instDictGet,
+        lruWrapper_findInMro, lruWrapper_typeOf1, lruWrapper_tdata0, lruWrapperType,
+        TypeObj.tpName, TypeObj.trunc, hlook, hnone, lruAttrMsg_eq, ite_true, ite_false,
+        Bool.false_eq_true, TypeObj.tryM_app, TypeObj.raiseC, TypeObj.raise_app,
+        TypeObj.M.pure_app]
+      exact h1
+    have hsup : TypeObj.genericGetAttrSup rtb (.obj 1) "__qualname__" false
+        (lruWrapperWorld attrs) =
+        .err (.exc TypeObj.B.AttributeError msg (some x1)) w1 := by
+      unfold TypeObj.genericGetAttrSup
+      simp only [rtb, TypeObj.getW_app, TypeObj.M.bind_app, lruWrapper_findInMro,
+        lruWrapper_typeOf1, lruWrapper_tdata0, lruWrapperType, htail]
+    have hgen : TypeObj.genericGetAttr rtb (.obj 1) "__qualname__"
+        (lruWrapperWorld attrs) =
+        .err (.exc TypeObj.B.AttributeError msg (some x1)) w1 := by
+      unfold TypeObj.genericGetAttr
+      simp only [rtb, TypeObj.getW_app, TypeObj.M.bind_app, hsup]
+    obtain ⟨x2, w2, h2⟩ := setAttributeErrorContext_some_err (α := TypeObj.Val)
+      (.obj 1) "__qualname__"
+      TypeObj.B.AttributeError msg x1 w1
+    have hpy : TypeObj.pyGetAttr rtb (.obj 1) "__qualname__"
+        (lruWrapperWorld attrs) =
+        .err (.exc TypeObj.B.AttributeError msg (some x2)) w2 := by
+      unfold TypeObj.pyGetAttr
+      dsimp only
+      simp only [rtb, TypeObj.getW_app, TypeObj.M.bind_app, lruWrapper_slot,
+        lruWrapper_typeOf1, lruWrapper_tdata0, lruWrapperType, TypeObj.callGetattro, hgen,
+        TypeObj.tryM_app, h2]
+    have hred : lruReduceAttr (TypeObj.rtOf (fun _ _ _ _ => TypeObj.raise .fuel) 1)
+        (.obj 1) (lruWrapperWorld attrs) =
+        .err (.exc TypeObj.B.AttributeError msg (some x2)) w2 := by
+      have hrt : lruReduceAttr (TypeObj.rtOf (fun _ _ _ _ => TypeObj.raise .fuel) 1)
+          (.obj 1) (lruWrapperWorld attrs) =
+          TypeObj.pyGetAttr rtb (.obj 1) "__qualname__" (lruWrapperWorld attrs) := rfl
+      rw [hrt]
+      exact hpy
+    rw [hred]
+    simp only [lruErrInfo]
+    change some (TypeObj.B.AttributeError, msg) =
+      some (TypeObj.B.AttributeError, "'functools._lru_cache_wrapper' object has no attribute '__qualname__'")
+    rw [show msg = "'functools._lru_cache_wrapper' object has no attribute '__qualname__'" from lruAttrMsg_eq]
 
 /-- `lru_cache_copy` and `lru_cache_deepcopy` (Modules/_functoolsmodule.c:1821-1830):
 `Py_NewRef(self)` returns the very same wrapper object, whatever its mode and cache state; it

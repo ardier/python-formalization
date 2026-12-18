@@ -608,7 +608,7 @@ theorem partialNewPy_spec {α : Type} (outer : Option Nat) (func : Fn α) (args 
           split <;> rfl
         | base id => simp [newCore, ht', hk, flattenSpec, prepareMerger_count]
         | notCallable => simp [Fn.isCallable] at hc
-        | fails e => simp [newCore, ht', hk, flattenSpec, prepareMerger_count]
+        | fails e _ => simp [newCore, ht', hk, flattenSpec, prepareMerger_count]
         | bound f s => simp [newCore, ht', hk, flattenSpec, prepareMerger_count]
   · have : func.isCallable = false := by simpa using hc
     simp [this, Except.map]
@@ -650,7 +650,7 @@ theorem partialNewTwins_proven : PartialNewTwins := by
     cases func with
     | base id => rfl
     | notCallable => rfl
-    | fails e => rfl
+    | fails e _ => rfl
     | bound f s => rfl
     | pobj o d g pargs pkw ph =>
       cases d with
@@ -1192,7 +1192,7 @@ theorem partialReduceRoundTrip_proven : PartialReduceRoundTrip := by
     cases f with
     | notCallable => simp [Fn.isCallable] at hc
     | base id => exact ⟨_, by simp [partialNewPy, Fn.isCallable, newCore, trailingPh, kwVals]; rfl⟩
-    | fails e => exact ⟨_, by simp [partialNewPy, Fn.isCallable, newCore, trailingPh, kwVals]; rfl⟩
+    | fails e _ => exact ⟨_, by simp [partialNewPy, Fn.isCallable, newCore, trailingPh, kwVals]; rfl⟩
     | bound g s => exact ⟨_, by simp [partialNewPy, Fn.isCallable, newCore, trailingPh, kwVals]; rfl⟩
     | pobj o' d' g a' k' p' =>
       exact ⟨_, by simp [partialNewPy, Fn.isCallable, newCore, trailingPh, kwVals]; rfl⟩
@@ -1352,7 +1352,7 @@ theorem unwrapRemovesPartials_proven : UnwrapRemovesPartials := by
   induction f with
   | base id => intro _ _ _ _ _ _; simp [unwrapPartial]
   | notCallable => intro _ _ _ _ _ _; simp [unwrapPartial]
-  | fails e => intro _ _ _ _ _ _; simp [unwrapPartial]
+  | fails e _ => intro _ _ _ _ _ _; simp [unwrapPartial]
   | bound g s ih => intro _ _ _ _ _ _; simp [unwrapPartial]
   | pobj o d g a k p ih => simpa [unwrapPartial] using ih
 
@@ -1629,7 +1629,7 @@ theorem newBound_call {α : Type} (p : PMeth α) (nf : Fn α) (hw : PmWf p) (arg
     | pobj o d g a k ph => exact (hn _ _ _ _ _ _ rfl).elim
     | notCallable => simp [Fn.isCallable] at hc
     | base id => simp [partialNewPy, Fn.isCallable, newCore, h2, kwVals_map, prepareMerger_count]
-    | fails e => simp [partialNewPy, Fn.isCallable, newCore, h2, kwVals_map, prepareMerger_count]
+    | fails e _ => simp [partialNewPy, Fn.isCallable, newCore, h2, kwVals_map, prepareMerger_count]
     | bound g s => simp [partialNewPy, Fn.isCallable, newCore, h2, kwVals_map, prepareMerger_count]
 
 /-- `pmBound` then a call. -/

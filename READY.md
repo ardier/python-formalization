@@ -90,3 +90,33 @@ The independent DeepSeek review flagged 5 of the 17 modelled rows HOLLOW; all 5 
 Evidence: `lake build` 4726 jobs OK; Audit 6095 properties: 5286 proven, 711 refuted, 98 open,
 0 failing; `check_coverage.py` rc 0; focused difftest each of the 5 families 50000/50000 agree
 on CPython 3.15.2 seed 1.
+
+## Round 5 mirror-review fixes (claude-r5)
+
+Five NOT FAITHFUL rows fixed on `tharkun/contrib-functoolsmodule`:
+
+- `partial_setvectorcall`: `fnVectorcall` now mirrors `PyVectorcall_Function`
+  (`Include/internal/pycore_call.h:91-106`): `.fails e vc` carries its HAVE_VECTORCALL answer,
+  `.pobj (some _)` (a partial subclass overriding `__call__`, `Objects/typeobject.c:9005-9009`,
+  `:12129-12133`) has no vectorcall function, `.pobj none` recurses on its fn, bound methods true;
+  property pins `.fails`/`.pobj some`/`.pobj none` cases; difftest adds a raising callable.
+- `partial_new`: citations fixed (`:280-283` stores `new_args`, `:284-293` concatenates,
+  `:295-314` keyword merge); inherits the `fnVectorcall` fix at `:320`.
+- `_functools_reduce_impl`: `isStopIterationExc` clears `.stopIteration` and `.named` subclasses
+  (`MyStopIteration`), `IterInit.error` no longer has a caller Bool and uses `isTypeErrorExc`
+  (`TypeError` or subclass); `ReduceC35Body` now also states the general pure left fold for lists
+  of any length (result, exact trace, recycled) and the one-item no-initial case (no call).
+- `lru_cache_call`: `lruSelfOf` builds the wrapper from `lru_cache_new`'s stores (`wrapper`,
+  `maxsize`, one `func` and faults for every mode); `lruCacheNewC_mode_maxsize` uses the
+  `lruCacheNewC` hypothesis to tie mode to stored maxsize; hit/miss behaviour stated for a pure
+  function on an empty cache (bounded/infinite: misses 1 then hits 1, cache 1; uncached: misses
+  1 then 2).
+- `lru_cache_reduce`: `lruReduceAttr` is now `pyGetAttrString` (`TypeObj/Wrappers.lean:16`) over
+  `pyGetAttr` (`TypeObj/Attr.lean:786`) in a concrete `functools._lru_cache_wrapper` world
+  (`lruWrapperWorld`, generic `tp_getattro`, instance dict); `LruReduceBody` states the present
+  value and the absent `AttributeError("'functools._lru_cache_wrapper' object has no attribute
+  '__qualname__'")` for that function itself.
+
+Evidence: lake build 4726 jobs; Audit 6095 properties: 5286 proven, 711 refuted, 98 open, 0
+failing; check_coverage rc 0; focused difftest 50000/50000 each for partial_setvectorcall,
+partial_new, reduce, lru_call, lru_reduce_copy on CPython 3.15.2 seed 1.

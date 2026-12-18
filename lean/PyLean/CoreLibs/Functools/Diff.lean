@@ -94,7 +94,7 @@ partial def build (c : Bool) (j : Json) : Except String (Py (Fn Int)) := do
 def fnJ : Fn Int → Json
   | .base id => toJson id
   | .notCallable => "noncallable"
-  | .fails _ => "fails"
+  | .fails _ _ => "fails"
   | .bound _ _ => "bound"
   | .pobj o _ _ _ _ _ => Json.mkObj [("partial", toJson o)]
 
@@ -918,8 +918,9 @@ def run (fn : String) (j : Json) : Except String Json := do
     let fnKind ← getStr j "fnKind"
     let args ← getIntList j "args"
     let kw ← parseKwV (← field j "kw")
-    let supports := fnKind == "func"
-    let func : Fn Int := .base 0
+    let func : Fn Int :=
+      if fnKind == "raise" then .fails (.valueError "x") true else .base 0
+    let supports := fnKind == "func" || fnKind == "raise"
     let r := dispatchVSlot (partialSetVectorcall (fun _ => supports) func) (-1) true func [.val 7] [] 0 args kw
     pure (encPy calledJ r)
   | "rows_keyobject_call" =>
@@ -945,8 +946,10 @@ def run (fn : String) (j : Json) : Except String Json := do
     pure (okJ (toJson [toJson ko.obj.isNone, cmpJ, callJ, chainJ, toJson keyTextSignature]))
   | "rows_reduce" =>
     let xs ← getIntList j "xs"
-    let err := match ← getStr j "iter" with
+    let iterKind ← getStr j "iter"
+    let err := match iterKind with
       | "ValueError" => some (.valueError "mine")
+      | "MyStopIteration" => some (.named "MyStopIteration" "mine")
       | _ => none
     let initial ← match ← getStr j "initial" with
       | "null" => pure (none : Option Int)
@@ -968,7 +971,10 @@ def run (fn : String) (j : Json) : Except String Json := do
       | ([], none) => .stop st
       | ([], some e) => .raise e st
       | (x :: rest, e) => .item x (rest, e)
-    let run := reduceC35 f (.ok (xs, err)) pull 60 initial
+    let getIter : IterInit (List Int × Option PyExc) :=
+      if iterKind == "MyTypeError" then .error (.named "MyTypeError" "mine")
+      else .ok (xs, err)
+    let run := reduceC35 f getIter pull 60 initial
     let resJ : Py Int → Json := encPy (fun v => if v == -999 then toJson "SENT" else toJson v)
     let trace := run.trace.map Prod.snd
     let stored := trace.filter (fun args => match args with
@@ -1032,11 +1038,20 @@ def run (fn : String) (j : Json) : Except String Json := do
     pure (encPy outJ r)
   | "rows_lru_reduce_copy" =>
     let q ← getStr j "q"
-    let attrs : List (String × String) := if q == "" then [] else [("__qualname__", q)]
-    let r := lruReduceAttrs attrs
+    let attrs : List (String × TypeObj.Val) :=
+      if q == "" then [] else [("__qualname__", TypeObj.Val.str q)]
+    let rt := TypeObj.rtOf (fun _ _ _ _ => TypeObj.raise .fuel) 1
+    let w0 := lruWrapperWorld attrs
+    let r := lruReduceAttr rt (.obj 1) w0
+    let rj : Json := match r with
+      | .ok v _ => Json.mkObj [("ok", match v with
+          | TypeObj.Val.str s => toJson s
+          | _ => toJson "?")]
+      | .err (.exc _ m _) _ => Json.mkObj [("exc", toJson "AttributeError"), ("msg", toJson m)]
+      | .err _ _ => Json.mkObj [("exc", toJson "?"), ("msg", toJson "?")]
     let c1 := lruCopy (1 : Nat)
     let c2 := lruCopy (lruCopy (1 : Nat))
-    pure (okJ (toJson [encPy toJson r, toJson (decide (c1 = 1)), toJson (decide (c2 = 1))]))
+    pure (okJ (toJson [rj, toJson (decide (c1 = 1)), toJson (decide (c2 = 1))]))
   | "rows_lru_call" =>
     let mOpt ← match ← field j "maxsize" with
       | .null => pure (none : Option Int)
@@ -1051,16 +1066,18 @@ def run (fn : String) (j : Json) : Except String Json := do
     let new := match lruCacheNewC (.ok false) true maxArg with
       | .ok n => n
       | .error _ => ⟨false, .infinite, -1⟩
-    let cfg : Cfg Int Int := ⟨new.maxsize.toNat, f, noFaults Int, -1⟩
-    let self : LruSelfC Int Int := { wrapper := wrapperKindOf new.mode, cfg := cfg, f := f, F := noFaults Int }
-    let r := lruCacheCallC self 20 key emptyC 0
-    let out : Py Int × Nat × Nat × Int × Nat :=
+    let self : LruSelfC Int Int := lruSelfOf new f (noFaults Int) 0
+    let (r1, s1, m1) := lruCacheCallC self 20 key emptyC 0
+    let (r2, s2, m2) := lruCacheCallC self 20 key s1 m1
+    let (h1, mi1, h2, mi2, mxout) : Nat × Nat × Nat × Nat × Int :=
       match new.mode with
-      | .infinite => (r.1, r.2.1.hits, r.2.1.misses, -1, r.2.1.cache.length)
-      | .uncached => (r.1, 0, r.2.2, 0, 0)
-      | .bounded _ => (r.1, r.2.1.hits, r.2.1.misses, new.maxsize, r.2.1.cache.length)
-    pure (okJ (toJson [encPy toJson out.1, toJson out.2.1, toJson out.2.2.1,
-      toJson out.2.2.2.1, toJson out.2.2.2.2]))
+      | .infinite => (s1.hits, s1.misses, s2.hits, s2.misses, -1)
+      | .uncached => (0, m1, 0, m2, 0)
+      | .bounded _ => (s1.hits, s1.misses, s2.hits, s2.misses, new.maxsize)
+    let c1 := match new.mode with | .uncached => 0 | _ => s1.cache.length
+    let c2 := match new.mode with | .uncached => 0 | _ => s2.cache.length
+    pure (okJ (toJson [encPy toJson r1, toJson h1, toJson mi1, toJson mxout, toJson c1,
+      encPy toJson r2, toJson h2, toJson mi2, toJson c2]))
   | "rows_lru_dealloc" =>
     let wrs ← (← field j "weakrefs").getArr?
     let names ← wrs.toList.mapM (fun w => do

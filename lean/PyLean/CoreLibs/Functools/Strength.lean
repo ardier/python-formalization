@@ -18,7 +18,8 @@ def UnwrapPartialChain : Prop :=
   ∀ (α : Type) (g : Fn α) (o : Option Nat) (d : Option (List (String × α))) (a : List (PArg α))
     (k : List (String × α)) (p : Nat) (s : α) (i : Nat) (e : PyExc),
     unwrapPartial (.pobj o d g a k p) = unwrapPartial g ∧ unwrapPartial (.base i : Fn α) = .base i ∧
-    unwrapPartial (.notCallable : Fn α) = .notCallable ∧ unwrapPartial (.fails e : Fn α) = .fails e ∧
+    unwrapPartial (.notCallable : Fn α) = .notCallable ∧
+    (∀ vc : Bool, unwrapPartial (.fails e vc : Fn α) = .fails e vc) ∧
     unwrapPartial (.bound g s) = .bound g s
 
 theorem unwrapPartialChain_proven : UnwrapPartialChain := by

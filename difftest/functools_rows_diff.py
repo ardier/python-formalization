@@ -234,7 +234,7 @@ def run_partial_call(c):
 
 def gen_partial_setvectorcall(rng):
     return {"mod": "corelibs", "fn": "functools.rows_partial_setvectorcall",
-            "fnKind": rng.choice(["func", "obj"]),
+            "fnKind": rng.choice(["func", "obj", "raise"]),
             "args": [rng.randint(0, 9) for _ in range(rng.randint(0, 4))],
             "kw": [[k, rng.randint(0, 9)] for k in rng.sample(["a", "b", "c"], rng.randint(0, 2))]}
 
@@ -247,7 +247,10 @@ def run_partial_setvectorcall(c):
         def __call__(self, *args, **kw):
             return base_call(args, kw)
 
-    fn = base if c["fnKind"] == "func" else Obj()
+    def raiser(*args, **kw):
+        raise ValueError("x")
+
+    fn = {"func": base, "obj": Obj(), "raise": raiser}[c["fnKind"]]
     p = functools.partial(fn, 7)
     kw = dict(c["kw"])
     return py_res(lambda: p(*c["args"], **kw))
@@ -289,11 +292,24 @@ def run_cmp_to_key(c):
     return {"ok": [obj_none, cmp_r, call_r, chain_r, sig]}
 
 
+class MyStopIteration(StopIteration):
+    pass
+
+
+class MyTypeError(TypeError):
+    pass
+
+
+class BadIter:
+    def __iter__(self):
+        raise MyTypeError("mine")
+
+
 def gen_reduce(rng):
     initial = rng.choice(["null", "int", "int", "sent"])
     xs = [] if initial == "sent" else [rng.randint(0, 9) for _ in range(rng.randint(0, 6))]
     return {"mod": "corelibs", "fn": "functools.rows_reduce", "xs": xs,
-            "iter": rng.choice(["ok", "ok", "ok", "ValueError"]),
+            "iter": rng.choice(["ok", "ok", "ok", "ValueError", "MyStopIteration", "MyTypeError"]),
             "initial": initial, "initval": rng.randint(0, 9),
             "kind": rng.choice(["add", "sub"]),
             "keep": rng.choice(["never", "always", "even", "gt"]),
@@ -324,7 +340,14 @@ def run_reduce(c):
             raise ValueError("f")
         return args[0] + args[1] if kind == "add" else args[0] - args[1]
 
-    seq = RaisingIter(list(c["xs"]), ValueError("mine")) if c["iter"] == "ValueError" else list(c["xs"])
+    if c["iter"] == "ValueError":
+        seq = RaisingIter(list(c["xs"]), ValueError("mine"))
+    elif c["iter"] == "MyStopIteration":
+        seq = RaisingIter(list(c["xs"]), MyStopIteration("mine"))
+    elif c["iter"] == "MyTypeError":
+        seq = BadIter()
+    else:
+        seq = list(c["xs"])
     if c["initial"] == "null":
         r = py_res(lambda: _functools.reduce(f, seq))
     elif c["initial"] == "int":
@@ -471,10 +494,12 @@ def run_lru_call(c):
         return x
     mx = c["maxsize"]
     w = _functools._lru_cache_wrapper(f, mx, False, Info)
-    r = py_res(lambda: w(c["key"]))
-    ci = w.cache_info().a
-    mxout = -1 if ci[2] is None else ci[2]
-    return {"ok": [r, ci[0], ci[1], mxout, ci[3]]}
+    r1 = py_res(lambda: w(c["key"]))
+    ci1 = w.cache_info().a
+    mxout = -1 if ci1[2] is None else ci1[2]
+    r2 = py_res(lambda: w(c["key"]))
+    ci2 = w.cache_info().a
+    return {"ok": [r1, ci1[0], ci1[1], mxout, ci1[3], r2, ci2[0], ci2[1], ci2[3]]}
 
 
 GENS = {
