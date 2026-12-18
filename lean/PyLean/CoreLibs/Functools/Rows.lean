@@ -609,33 +609,32 @@ and `_PyObject_GC_TRACK` when untracked. -/
 def tupleRecycle (m : TupleMeta) : TupleMeta :=
   { hashCached := false, tracked := true }
 
-/-- `_PyErr_ExceptionMatches(PyExc_StopIteration)` on the model's exceptions: the bare
-`.stopIteration`, or a `.named` subclass whose class name ends with `StopIteration` (user
-subclasses in the difftest are named `MyStopIteration`); anything else is false. -/
-def isStopIterationExc : PyExc → Bool
-  | .stopIteration => true
-  | .named cls _ => cls == "StopIteration" || cls.endsWith "StopIteration"
-  | _ => false
+/-- An exception raised by `__iter__` or `next` together with the names of its class's MRO
+(most derived first), so `PyErr_ExceptionMatches` is the real subclass test
+(`Python/errors.c:332`, `PyErr_GivenExceptionMatches`) and not a name convention: a class
+`Done(StopIteration)` has `"StopIteration"` in its MRO, a class `MyStopIteration(Exception)`
+does not, and `BadIter(TypeError)` has `"TypeError"` in its MRO. -/
+structure ExcM where
+  exc : PyExc
+  mro : List String
+  deriving Repr, DecidableEq
 
-/-- `_PyErr_ExceptionMatches(PyExc_TypeError)` on the model's exceptions: `.typeError _`, or
-a `.named` subclass whose class name ends with `TypeError` (`MyTypeError`). -/
-def isTypeErrorExc : PyExc → Bool
-  | .typeError _ => true
-  | .named cls _ => cls == "TypeError" || cls.endsWith "TypeError"
-  | _ => false
+/-- `_PyErr_ExceptionMatches(cls)` (`Python/errors.c:332`, `PyErr_GivenExceptionMatches`): true
+exactly when `cls` occurs in the raised exception's MRO. -/
+def excMatches (e : ExcM) (cls : String) : Bool := e.mro.contains cls
 
 /-- `PyObject_GetIter(seq)` (Modules/_functoolsmodule.c:1097): the iterator state, or the
 exception it raised (a `TypeError` or subclass is replaced at :1099-1101). -/
 inductive IterInit (σ : Type) where
   | ok (s : σ)
-  | error (e : PyExc)
+  | error (e : ExcM)
 
 /-- One `next(it)` call (`PyIter_Next`, :1118): an item, exhaustion, or an exception the
-iterator raised. -/
+iterator raised with its class MRO. -/
 inductive RawNext (σ α : Type) where
   | item (x : α) (s : σ)
   | stop (s : σ)
-  | raise (e : PyExc) (s : σ)
+  | raise (e : ExcM) (s : σ)
 
 /-- What `PyIter_Next` returns: `StopIteration` (or a subclass, `Objects/abstract.c:2886`)
 is cleared and becomes exhaustion, any other exception propagates. -/
@@ -647,7 +646,7 @@ inductive PullRes (σ α : Type) where
 def pyIterNext {σ α : Type} : RawNext σ α → PullRes σ α
   | .item x s => .item x s
   | .stop s => .end s
-  | .raise e s => if isStopIterationExc e then .end s else .error e s
+  | .raise e s => if excMatches e "StopIteration" then .end s else .error e.exc s
 
 /-- A run of `_functools_reduce_impl`: the result, the trace of args-tuple calls (tuple id,
 contents), and the recycled tuple state after each successful call. -/
@@ -702,7 +701,7 @@ def reduceC35 {σ α : Type}
     ReduceRun α :=
   match getIter with
   | .error e =>
-    ⟨.error (if isTypeErrorExc e then .typeError "reduce() arg 2 must support iteration" else e), [], []⟩
+    ⟨.error (if excMatches e "TypeError" then .typeError "reduce() arg 2 must support iteration" else e.exc), [], []⟩
   | .ok s0 => reduceCLoopPull f pull fuel initial s0 ⟨false, true⟩ 0 1 true [] []
 
 /-- A pure callable `g` for the general-fold statement: it ignores the tuple and state and
@@ -800,11 +799,22 @@ and fresh metadata. -/
 def ReduceC35Body : Prop :=
   (∀ (σ α : Type)
     (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
-    (e : PyExc) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
+    (e : ExcM) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
     (reduceC35 f (.error e) pull fuel initial).result =
-      .error (if isTypeErrorExc e then .typeError "reduce() arg 2 must support iteration" else e) ∧
+      .error (if excMatches e "TypeError" then .typeError "reduce() arg 2 must support iteration" else e.exc) ∧
     (reduceC35 f (.error e) pull fuel initial).trace = [] ∧
     (reduceC35 f (.error e) pull fuel initial).recycled = []) ∧
+  -- A `TypeError` subclass from `PyObject_GetIter` is rewritten; `FakeTypeError(Exception)` is
+  -- not (the test is `_PyErr_ExceptionMatches`, `Modules/_functoolsmodule.c:1099-1101`).
+  (∀ (σ α : Type)
+    (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
+    (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
+    (reduceC35 f (.error ⟨.named "BadIter" "mine",
+        ["BadIter", "TypeError", "Exception", "BaseException", "object"]⟩) pull fuel initial).result =
+      .error (.typeError "reduce() arg 2 must support iteration") ∧
+    (reduceC35 f (.error ⟨.named "FakeTypeError" "mine",
+        ["FakeTypeError", "Exception", "BaseException", "object"]⟩) pull fuel initial).result =
+      .error (.named "FakeTypeError" "mine")) ∧
   (∀ (σ α : Type)
     (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
     (s0 : σ) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
@@ -812,11 +822,34 @@ def ReduceC35Body : Prop :=
     (∀ s1, pull s0 = .stop s1 →
       run.result = (match initial with | none => .error emptyReduce | some v => .ok v) ∧
       run.trace = [] ∧ run.recycled = []) ∧
-    (∀ e s1, isStopIterationExc e = true → pull s0 = .raise e s1 →
+    (∀ e s1, excMatches e "StopIteration" = true → pull s0 = .raise e s1 →
       run.result = (match initial with | none => .error emptyReduce | some v => .ok v) ∧
       run.trace = [] ∧ run.recycled = []) ∧
-    (∀ e s1, isStopIterationExc e = false → pull s0 = .raise e s1 →
-      run.result = .error e ∧ run.trace = [] ∧ run.recycled = []) ∧
+    (∀ e s1, excMatches e "StopIteration" = false → pull s0 = .raise e s1 →
+      run.result = .error e.exc ∧ run.trace = [] ∧ run.recycled = []) ∧
+    -- The subclass test is the MRO, not the class name: `Done(StopIteration)` is cleared
+    -- (`Objects/abstract.c:2886`), `MyStopIteration(Exception)` propagates, `BadIter(TypeError)`
+    -- is rewritten only at `PyObject_GetIter` (`Modules/_functoolsmodule.c:1099-1101`) and
+    -- propagates unchanged from `PyIter_Next`, and `FakeTypeError(Exception)` is never rewritten.
+    (∀ s1 : σ,
+      pull s0 = .raise ⟨.named "Done" "mine", ["Done", "StopIteration", "Exception", "BaseException", "object"]⟩ s1 →
+      run.result = (match initial with | none => .error emptyReduce | some v => .ok v) ∧
+      run.trace = [] ∧ run.recycled = []) ∧
+    (∀ s1 : σ,
+      pull s0 = .raise ⟨.named "MyStopIteration" "mine",
+        ["MyStopIteration", "Exception", "BaseException", "object"]⟩ s1 →
+      run.result = .error (.named "MyStopIteration" "mine") ∧
+      run.trace = [] ∧ run.recycled = []) ∧
+    (∀ s1 : σ,
+      pull s0 = .raise ⟨.named "BadIter" "mine",
+        ["BadIter", "TypeError", "Exception", "BaseException", "object"]⟩ s1 →
+      run.result = .error (.named "BadIter" "mine") ∧
+      run.trace = [] ∧ run.recycled = []) ∧
+    (∀ s1 : σ,
+      pull s0 = .raise ⟨.named "FakeTypeError" "mine",
+        ["FakeTypeError", "Exception", "BaseException", "object"]⟩ s1 →
+      run.result = .error (.named "FakeTypeError" "mine") ∧
+      run.trace = [] ∧ run.recycled = []) ∧
     (∀ s1 x s2 y r u s3 tm s3', initial = none → pull s0 = .item x s1 → pull s1 = .item y s2 →
       f 0 x y s2 ⟨false, true⟩ = (.ok (r, u), s3, tm) → pull s3 = .stop s3' →
       run.result = .ok r ∧ run.trace = [(0, [x, y])] ∧ run.recycled = [(0, tupleRecycle tm)] ∧
@@ -850,19 +883,36 @@ def ReduceC35Body : Prop :=
     run.result = .ok x ∧ run.trace = [] ∧ run.recycled = [])
 
 theorem reduceC35Body_proven : ReduceC35Body := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro σ α f e pull fuel initial
     unfold reduceC35
-    cases h : isTypeErrorExc e <;> simp [h]
+    cases h : excMatches e "TypeError" <;> simp [h]
+  · intro σ α f pull fuel initial
+    constructor <;> simp [reduceC35, excMatches]
   · intro σ α f s0 pull fuel initial
     unfold reduceC35
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro s1 h; simp [reduceCLoopPull, pyIterNext, h]
     · intro e s1 hs h
       have hpy : pyIterNext (pull s0) = .end s1 := by simp [pyIterNext, h, hs]
       simp [reduceCLoopPull, hpy]
     · intro e s1 hs h
-      have hpy : pyIterNext (pull s0) = .error e s1 := by simp [pyIterNext, h, hs]
+      have hpy : pyIterNext (pull s0) = .error e.exc s1 := by simp [pyIterNext, h, hs]
+      simp [reduceCLoopPull, hpy]
+    · intro s1 h
+      have hpy : pyIterNext (pull s0) = .end s1 := by simp [pyIterNext, h, excMatches]
+      cases initial <;> simp [reduceCLoopPull, hpy]
+    · intro s1 h
+      have hpy : pyIterNext (pull s0) = .error (.named "MyStopIteration" "mine") s1 := by
+        simp [pyIterNext, h, excMatches]
+      simp [reduceCLoopPull, hpy]
+    · intro s1 h
+      have hpy : pyIterNext (pull s0) = .error (.named "BadIter" "mine") s1 := by
+        simp [pyIterNext, h, excMatches]
+      simp [reduceCLoopPull, hpy]
+    · intro s1 h
+      have hpy : pyIterNext (pull s0) = .error (.named "FakeTypeError" "mine") s1 := by
+        simp [pyIterNext, h, excMatches]
       simp [reduceCLoopPull, hpy]
     · intro s1 x s2 y r u s3 tm s3' hinit h1 h2 hf h3
       subst hinit

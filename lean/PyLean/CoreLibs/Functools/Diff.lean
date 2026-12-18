@@ -947,10 +947,14 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "rows_reduce" =>
     let xs ← getIntList j "xs"
     let iterKind ← getStr j "iter"
-    let err := match iterKind with
-      | "ValueError" => some (.valueError "mine")
-      | "MyStopIteration" => some (.named "MyStopIteration" "mine")
-      | _ => none
+    let errName ← getStr j "errName"
+    let errMsg ← getStr j "errMsg"
+    let errMro ← getStrList j "errMro"
+    let errExc : PyExc := match errName with
+      | "ValueError" => .valueError errMsg
+      | "TypeError" => .typeError errMsg
+      | _ => .named errName errMsg
+    let err : ExcM := ⟨errExc, errMro⟩
     let initial ← match ← getStr j "initial" with
       | "null" => pure (none : Option Int)
       | "sent" => pure (some (-999))
@@ -960,20 +964,20 @@ def run (fn : String) (j : Json) : Except String Json := do
     let bad ← getOptInt j "bad"
     let keepF : Int → Int → Bool := fun a b => match cond with
       | "always" => true | "even" => (a + b) % 2 == 0 | "gt" => a > b | _ => false
-    let f : Nat → Int → Int → (List Int × Option PyExc) → TupleMeta →
-        Py (Int × Bool) × (List Int × Option PyExc) × TupleMeta := fun _ a b st tm =>
+    let f : Nat → Int → Int → (List Int × Option ExcM) → TupleMeta →
+        Py (Int × Bool) × (List Int × Option ExcM) × TupleMeta := fun _ a b st tm =>
       if some b == bad then (.error (.valueError "f"), st, tm)
       else
         let r := if kind == "add" then a + b else a - b
         (.ok (r, !keepF a b), st, tm)
-    let pull : (List Int × Option PyExc) → RawNext (List Int × Option PyExc) Int := fun st =>
+    let pull : (List Int × Option ExcM) → RawNext (List Int × Option ExcM) Int := fun st =>
       match st with
       | ([], none) => .stop st
       | ([], some e) => .raise e st
       | (x :: rest, e) => .item x (rest, e)
-    let getIter : IterInit (List Int × Option PyExc) :=
-      if iterKind == "MyTypeError" then .error (.named "MyTypeError" "mine")
-      else .ok (xs, err)
+    let getIter : IterInit (List Int × Option ExcM) :=
+      if iterKind == "baditer" then .error err
+      else .ok (xs, if iterKind == "raising" then some err else none)
     let run := reduceC35 f getIter pull 60 initial
     let resJ : Py Int → Json := encPy (fun v => if v == -999 then toJson "SENT" else toJson v)
     let trace := run.trace.map Prod.snd

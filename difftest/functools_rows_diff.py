@@ -300,16 +300,48 @@ class MyTypeError(TypeError):
     pass
 
 
+class MyTypeError(Exception):
+    pass
+
+
+class MyStopIteration(Exception):
+    pass
+
+
+class FakeTypeError(Exception):
+    pass
+
+
 class BadIter:
+    def __init__(self, cls):
+        self.cls = cls
+
     def __iter__(self):
-        raise MyTypeError("mine")
+        raise self.cls("mine")
+
+
+# Names deliberately unrelated to their base classes: the model must test the MRO
+# (PyErr_ExceptionMatches), not a name suffix.
+ERR_CLASSES = {
+    "ValueError": ValueError,
+    "Done": type("Done", (StopIteration,), {}),
+    "Zed": type("Zed", (StopIteration,), {}),
+    "BadIter": type("BadIter", (TypeError,), {}),
+    "MyTypeError": MyTypeError,
+    "FakeTypeError": FakeTypeError,
+    "MyStopIteration": MyStopIteration,
+}
 
 
 def gen_reduce(rng):
     initial = rng.choice(["null", "int", "int", "sent"])
     xs = [] if initial == "sent" else [rng.randint(0, 9) for _ in range(rng.randint(0, 6))]
+    err = rng.choice(list(ERR_CLASSES))
+    cls = ERR_CLASSES[err]
     return {"mod": "corelibs", "fn": "functools.rows_reduce", "xs": xs,
-            "iter": rng.choice(["ok", "ok", "ok", "ValueError", "MyStopIteration", "MyTypeError"]),
+            "iter": rng.choice(["ok", "ok", "ok", "raising", "raising", "baditer"]),
+            "errName": err, "errMsg": "mine",
+            "errMro": [c.__name__ for c in cls.__mro__],
             "initial": initial, "initval": rng.randint(0, 9),
             "kind": rng.choice(["add", "sub"]),
             "keep": rng.choice(["never", "always", "even", "gt"]),
@@ -340,12 +372,11 @@ def run_reduce(c):
             raise ValueError("f")
         return args[0] + args[1] if kind == "add" else args[0] - args[1]
 
-    if c["iter"] == "ValueError":
-        seq = RaisingIter(list(c["xs"]), ValueError("mine"))
-    elif c["iter"] == "MyStopIteration":
-        seq = RaisingIter(list(c["xs"]), MyStopIteration("mine"))
-    elif c["iter"] == "MyTypeError":
-        seq = BadIter()
+    cls = ERR_CLASSES[c["errName"]]
+    if c["iter"] == "raising":
+        seq = RaisingIter(list(c["xs"]), cls(c["errMsg"]))
+    elif c["iter"] == "baditer":
+        seq = BadIter(cls)
     else:
         seq = list(c["xs"])
     if c["initial"] == "null":
