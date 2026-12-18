@@ -57,7 +57,10 @@ observed: |
   d['a'] == 1 and getattr(c, 'a') == 1 (and getattr(c, 'b') == 2). REPRODUCED.
   A second variant where __eq__ returns False (so the store resizes d1 and clears the shared
   inline values) leaves the callback's saved d2 with ma_used 3 and NULL value slots; repr(d2)
-  exits with SIGSEGV (-11). Main was not checked (vendor/cpython-main is not present on swsec01).
+  exits with SIGSEGV (-11). The manager reran the reproducer in bwrap: REPRODUCED on 3.13.13,
+  3.14.4 and 3.15.2 (not 3.12.13); the __eq__-False variant SIGSEGVs (rc 139) on 3.14.4 and
+  3.15.2, prints a stale dict on 3.13.13, and is fine on 3.12. Main was not checked
+  (vendor/cpython-main is not present on swsec01).
 promised_by: |
   Doc/library/stdtypes.rst, dict: len(d) is the number of items in d; `key in d` and d[key] see
   the same items. Data model: an instance's __dict__ holds its writable attributes.
@@ -75,7 +78,9 @@ possible_fix: |
   callback cannot observe a different dict). A dict published by the callback must never be
   replaced by a second dict sharing the inline values.
 duplicates:
-  issues: []
+  issues:
+    - {number: 142731, state: open, relation: "same family (str-subclass re-entry during an instance-attribute store), different path: use-after-free in builtin_delattr/setattr via a re-entrant __hash__ that swaps obj.__dict__; no inline-values materialization or stale ma_used"}
+    - {number: 143189, state: closed, relation: "unrelated: threads assertion in insertdict (Jan 2026)"}
   queries: ["store_instance_attr_lock_held", "materialize managed dict reentrant", "str subclass __eq__ setattr __dict__", "inline values ma_used stale"]
   bugforge: "not searched (no vendor/bugforge-results on swsec01)"
 lean:
