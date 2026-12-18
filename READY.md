@@ -54,3 +54,27 @@ Investigating that path found a real 3.15.2 defect:
 Evidence: lake build 4724 jobs; Audit 6081 properties: 5272 proven, 712 refuted, 97 open, 0
 failing; check_coverage rc 0. (dictset_diff.py needs `_testcapi`, absent from the uv 3.15.2 build,
 so no difftest run; no model function changed apart from the error text.)
+
+## Round 6 (2026-12-18/19): dictset_diff runnable with a built CPython 3.15.2
+
+Built CPython 3.15.2 from `vendor/cpython-3.15` out of tree in
+`/mnt/scratch1/ardi/pyformal/cpython-3.15.2-build` (`./configure && make -j 8`; `_testcapi`,
+`_testinternalcapi`, `_testlimitedcapi` present; not installed).
+
+Running `difftest/dictset_diff.py` with that build exposed two difftest/message gaps (not the
+row's store logic) on the new backslash/control-character names and the `%T` format:
+
+- AttributeError messages in `Diff.lean` (`delAttrErrT`, `i_get`, `x_get`) used `reprStr`
+  (escaped quotes/backslashes) where CPython's `'%.100s' object has no attribute '%U'` uses
+  the raw string; they now use `DObj.rawStr` (the same helper `noAttrError` uses).
+- `%T` in `dict_unhashable_type` / set element messages uses
+  `PyType_GetFullyQualifiedName` (module + qualname unless builtins/__main__), while
+  `unhashable type: '%.200s'` uses `tp_name` (the unqualified class name). `Atom` now carries
+  `tname` (tp_name) and `fqn` (fully qualified), `DObj.typeName` returns `fqn` for `%T`, and
+  `DObj.hash`'s hkind=1 message keeps `tname`; `difftest/dictset_diff.py` sends `t` =
+  `type(o).__name__` and `tf` = `type_fqn(o)` for every pool spec.
+- Evidence: `lake build` 4724 jobs; Audit `6081 properties: 5272 proven, 712 refuted, 97
+  open, 0 failing`; `check_coverage.py` rc 0; `dictset_diff.py --cases 5000` with the built
+  python for each seed 1..10: 5000/5000 agree every seed (50000/50000 total; `instances`
+  family all agree). A single 50000-case seed-1 run takes ~35 minutes on one core, so the
+  50k is reported as 10 x 5000 seeds.
