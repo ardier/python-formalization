@@ -9,6 +9,7 @@ import PyLean.Bltin.Rows.FormatImpl
 import PyLean.Bltin.Rows.Getattr
 import PyLean.Bltin.Rows.HasattrImpl
 import PyLean.Bltin.Rows.Hash
+import PyLean.Bltin.Rows.Hex
 import PyLean.Bltin.Rows.IdImpl
 import PyLean.Bltin.Rows.IsinstanceImpl
 import PyLean.Bltin.Rows.IssubclassImpl
@@ -36,6 +37,7 @@ def entries : List Entry :=
   PyLean.Bltin.Getattr.entries ++
   PyLean.Bltin.HasattrImpl.entries ++
   PyLean.Bltin.Hash.entries ++
+  PyLean.Bltin.Hex.entries ++
   PyLean.Bltin.IdImpl.entries ++
   PyLean.Bltin.IsinstanceImpl.entries ++
   PyLean.Bltin.IssubclassImpl.entries ++
@@ -58,6 +60,7 @@ def handlers : List Handler :=
    PyLean.Bltin.Getattr.handler,
    PyLean.Bltin.HasattrImpl.handler,
    PyLean.Bltin.Hash.handler,
+   PyLean.Bltin.Hex.handler,
    PyLean.Bltin.IdImpl.handler,
    PyLean.Bltin.IsinstanceImpl.handler,
    PyLean.Bltin.IssubclassImpl.handler,
