@@ -79,14 +79,14 @@ def entries : List Entry := [
     prop := ``DequeIAdd, thm := some ``dequeIAdd_proven
     notes := "The result is an object identity (SlotRef.self is the receiver, SlotRef.none is Py_None); the difftest checks `d.__iadd__(...) is d`. d += d is the self case of deque_extend_impl (extendSelf)." },
   { id := "sequences-deque-iter-walk", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["deque_iter", "dequeiter_next_lock_held", "dequeiter_next", "dequeiter_len", "deque___reversed___impl",
+    pyFns := ["deque_iter", "dequeiter_next_lock_held", "dequeiter_next", "deque___reversed___impl",
       "deque_reviter", "dequereviter_next_lock_held", "dequereviter_next"]
     statement := "For every deque: iter(d) yields every item in order and reversed(d) every item in reverse, then StopIteration; after p calls __length_hint__() is len(d) - p and the rest yields d[p:] (reversed(d)[p:]); an exhausted iterator keeps stopping. Once the deque's mutation counter moved, the forward iterator raises RuntimeError('deque mutated during iteration') on every later call, even when it was exhausted before, the reverse iterator raises it once and then stops, and an exhausted reverse iterator just stops; both set the length hint to 0."
     source := "Doc/library/collections.rst:479-490 (deques support iteration, reversed()); invariant: no mutation goes unnoticed, no read outside the blocks", status := .proven
     prop := ``DequeIterWalk, thm := some ``dequeIterWalk_proven
     notes := "The twin difference (forward tests the state first, reverse tests exhaustion first, :1973-1979 vs :2124-2131) is stated, not merged. Smoke-tested on 3.15.2." },
   { id := "sequences-deque-iter-new", pyFile := "Modules/_collectionsmodule.c"
-    pyFns := ["dequeiter_new", "dequereviter_new", "dequeiter_len", "dequeiter_reduce", "deque_iter", "deque_reviter"]
+    pyFns := ["dequeiter_new", "dequereviter_new", "dequeiter_reduce", "deque_iter", "deque_reviter"]
     statement := "For every deque (len <= sys.maxsize) and every int index in Py_ssize_t, type(iter(d))(d, index) and type(reversed(d))(d, index) have consumed min(max(index, 0), len(d)) items, with that length hint, and yield the rest; an index outside Py_ssize_t raises OverflowError. it.__reduce__() gives (type(it), (d, len(d) - it.__length_hint__())), and rebuilding from it yields exactly what is left of it, for every iterator reached by __next__ calls on the unchanged deque."
     source := "invariant: pickle round trip of an iterator (Lib/pickle.py), __length_hint__ protocol (PEP 424)", status := .proven
     prop := ``DequeIterNew, thm := some ``dequeIterNew_proven
@@ -118,15 +118,21 @@ def entries : List Entry := [
     notes := "sizeof(block) = 528 is the LP64 value; the difftest reads the block count back from __sizeof__() after every operation." },
   { id := "sequences-deque-compare-reentrant", pyFile := "Modules/_collectionsmodule.c"
     pyFns := ["deque_richcompare"]
-    statement := "For every pair of deques (distinct or the same object), op, and element comparisons that may raise or run any code on either deque: v is w gives True for == and False for !=, different lengths False/True, before any element is compared; otherwise, for every position k such that the == comparisons before it returned true and left both deques alone, a raising == at k raises, a false == returns op's comparison of that pair, a true == after moving v's mutation counter (or w's, v untouched) raises RuntimeError('deque mutated during iteration'), and when one deque ends at k the lengths decide."
-    source := "Doc/library/stdtypes.rst (sequence comparison); invariant: a mutation during iteration is detected, no stale block is read", status := .proven
+    statement := "For every pair of operands, op, and element comparisons that may raise or run any code on either deque: a non-deque operand (PyObject_TypeCheck false) gives NotImplemented before anything is read; for two deques (distinct or the same object), v is w gives True for == and False for !=, different lengths False/True, before any element is compared; otherwise, for every position k such that the == comparisons before it returned true and left both deques alone, a raising == at k raises, a false == returns op's comparison of that pair, a true == after moving v's mutation counter (or w's, v untouched) raises RuntimeError('deque mutated during iteration'), and when one deque ends at k the lengths decide."
+    source := "Doc/library/stdtypes.rst (sequence comparison); Modules/_collectionsmodule.c:1664-1740; invariant: a mutation during iteration is detected, no stale block is read", status := .proven
     prop := ``DequeCompareRe, thm := some ``dequeCompareRe_proven
-    notes := "Scope: the deques' own iterators (a subclass overriding __iter__ is out of scope); NotImplemented for a non-deque operand is checked by the difftest. Smoke-tested on 3.15.2: __eq__ clearing or appending to either deque, at the first and the last pair, raising, and returning false after a mutation." },
+    notes := "Scope: the deques' own iterators (a subclass overriding __iter__ is out of scope); the non-deque NotImplemented branch is part of the property and the difftest (cmp_other). Smoke-tested on 3.15.2: __eq__ clearing or appending to either deque, at the first and the last pair, raising, and returning false after a mutation." },
   { id := "sequences-deque-compare-seq", pyFile := "Modules/_collectionsmodule.c"
     pyFns := ["deque_richcompare"]
-    statement := "For every pair of deques (distinct or the same object) and element comparisons that do not touch them, when the shortcuts do not decide, deque_richcompare is the lexicographic comparison of list(v) and list(w) by first difference."
-    source := "Doc/library/stdtypes.rst, Comparisons: sequences of the same type compare lexicographically", status := .proven
+    statement := "For every pair of operands and element comparisons that do not touch the deques: a non-deque operand gives NotImplemented; for two deques, when the shortcuts do not decide, deque_richcompare is the lexicographic comparison of list(v) and list(w) by first difference."
+    source := "Doc/library/stdtypes.rst, Comparisons: sequences of the same type compare lexicographically; Modules/_collectionsmodule.c:1664-1740", status := .proven
     prop := ``DequeCompareSeq, thm := some ``dequeCompareSeq_proven },
+  { id := "sequences-deque-dealloc", pyFile := "Modules/_collectionsmodule.c"
+    pyFns := ["deque_dealloc"]
+    statement := "For every world and hooks: deque_dealloc runs FT_CLEAR_WEAKREFS (PyObject_ClearWeakRefs) first when the deque has a weak reference list, in the world as it is, and only then releases the deque's items through deque_clear, in the world the callbacks left; without weak references it runs no callback, and without a leftblock it releases nothing."
+    source := "Modules/_collectionsmodule.c:1546-1566; Include/internal/pycore_weakref.h:32-52; Objects/weakrefobject.c:1016-1117", status := .proven
+    prop := ``DequeDeallocOrder, thm := some ``dequeDeallocOrder_proven
+    notes := "Dealloc is modelled, not excluded: FT_CLEAR_WEAKREFS calls PyObject_ClearWeakRefs, an explicit effect. Scope: the item releases are one hook (finalization scope limit, as set-dealloc-order); block frees and tp_free have no visible effect. Difftest deque_dealloc checks callback order and item __del__ order on 3.15.2." },
   { id := "sequences-deque-init", pyFile := "Modules/_collectionsmodule.c"
     pyFns := ["deque_new", "deque_init_impl"]
     statement := "A new deque is empty, unbounded (maxlen None before __init__) and centred in its block. For every deque d (not only a fresh one): d.__init__(xs, maxlen) empties d first and then holds the last maxlen items of xs; an iterator raising e after xs raises e with those items kept; an invalid maxlen raises before anything is cleared; d.__init__() without an iterable empties d without moving an empty deque's block indices, unlike d.__init__([])."

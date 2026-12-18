@@ -40,11 +40,13 @@ import builtins
 import collections
 import ctypes
 import copy
+import gc
 import io
 import operator
 import struct
 import sys
 import warnings
+import weakref
 from array import array
 from collections import defaultdict, deque
 
@@ -526,7 +528,7 @@ def gen_deque_op(rng, d):
                      "extend_raise", "extendleft_raise", "extend_stop", "extend_bad", "extendleft_bad",
                      "iadd_bad", "len", "maxlen", "repr", "repr_nested", "reduce", "cmp", "cmp_self",
                      "it_new", "it_new", "it_make", "it_next", "it_next", "it_next", "it_len", "it_reduce",
-                     "cmp", "cmp_rev", "cmp_rev", "reduce_raise", "it_kw"])
+                     "cmp", "cmp_rev", "cmp_rev", "cmp_other", "cmp_other", "reduce_raise", "it_kw"])
     if op in ("append", "appendleft", "count", "remove", "contains"):
         return [op, x]
     if op in ("add_bad", "extend_bad", "extendleft_bad", "iadd_bad") and rng.random() < 0.3:
@@ -565,6 +567,8 @@ def gen_deque_op(rng, d):
     if op == "add":
         k = rng.choice([0, 1, 2, 3, 70])
         return [op, de_items(rng, k), rng.choice([None, None, k, k + 2])]
+    if op == "cmp_other":
+        return [op, rng.choice(list(OPS)), rng.choice(["list", "int", "tuple", "str", "none", "bytes"])]
     if op in ("cmp", "cmp_rev", "cmp_self"):
         o = rng.choice(list(OPS))
         if op == "cmp_self":
@@ -1047,9 +1051,17 @@ def run_tofile(c):
     return {"ok": [r, f.chunks, len(a)]}
 
 
+def gen_deque_dealloc(rng):
+    n = rng.choice([0, 1, 2, 3, 5])
+    m = rng.choice([0, 0, 1, 2, 3, 5])
+    return {"mod": "sequences", "fn": "deque_dealloc", "tname": rng.choice(["deque", "D"]),
+            "items": list(range(n)),
+            "weakrefs": [{"name": f"c{i}", "raises": rng.random() < 0.3} for i in range(m)]}
+
+
 def gen_case(rng):
     kind = rng.choice(["list", "array", "array", "array", "deque", "deque", "deque", "array_new", "reconstruct",
-                       "defdict", "count", "tuplegetter"] + (["array_tofile"] if rng.random() < 0.03 else []))
+                       "defdict", "count", "tuplegetter", "dealloc", "dealloc"] + (["array_tofile"] if rng.random() < 0.03 else []))
     if kind == "array_tofile":
         return gen_tofile(rng)
     if kind == "array_new":
@@ -1058,6 +1070,8 @@ def gen_case(rng):
         return gen_reconstruct(rng)
     if kind == "defdict":
         return gen_defdict(rng)
+    if kind == "dealloc":
+        return gen_deque_dealloc(rng)
     if kind == "count":
         return gen_count(rng)
     if kind == "tuplegetter":
@@ -1370,6 +1384,11 @@ def run_deque_op(d, op, extra):
         # deque's own slot with the other deque on the left (a subclass on the right would
         # otherwise get the reflected operation first)
         return getattr(deque, "__%s__" % args[0])(deque([to_el(e) for e in args[1]]), d)
+    if name == "cmp_other":
+        other = {"list": [1, 2], "int": 5, "tuple": (1,), "str": "ab", "none": None,
+                 "bytes": b"ab"}[args[1]]
+        r = getattr(deque, "__%s__" % args[0])(d, other)
+        return "NotImplemented" if r is NotImplemented else r
     if name == "reduce_raise":
         def gs():
             raise ValueError("gs")
@@ -1991,8 +2010,50 @@ def run_reconstruct(c):
     return py_res(go)
 
 
+DEL_LOG = []
+
+
+class _DelItem:
+    def __init__(self, i):
+        self.i = i
+
+    def __del__(self):
+        DEL_LOG.append(f"del{self.i}")
+
+
+class _DelCB:
+    def __init__(self, name, raises):
+        self.name = name
+        self.raises = raises
+
+    def __call__(self, ref):
+        DEL_LOG.append(self.name)
+        if self.raises:
+            raise ValueError(self.name)
+
+
+def _del_unraisable(u):
+    DEL_LOG.append("U:" + str(u.exc_value))
+
+
+def run_deque_dealloc(c):
+    DEL_LOG.clear()
+    old_hook = sys.unraisablehook
+    sys.unraisablehook = _del_unraisable
+    try:
+        cls = D if c["tname"] == "D" else deque
+        d = cls(_DelItem(i) for i in c["items"])
+        wrs = [weakref.ref(d, _DelCB(w["name"], w["raises"])) for w in c["weakrefs"]]
+        del d, wrs
+        return {"ok": list(DEL_LOG)}
+    finally:
+        sys.unraisablehook = old_hook
+
+
 def run_python(c):
     kind = c["fn"]
+    if kind == "deque_dealloc":
+        return run_deque_dealloc(c)
     if kind == "defdict":
         return run_defdict(c)
     if kind == "count":

@@ -295,6 +295,25 @@ def iadd (d : Deque α) (src : PyIterable α) : Py SlotRef × Deque α := d.iadd
 def extendSelf (d : Deque α) : Deque α := d.extend d.items
 def extendleftSelf (d : Deque α) : Deque α := d.extendleft d.items
 
+/-- What `deque_dealloc` (:1546-1566) does that Python can see, as hooks on a world
+`W`: the weak references' callbacks (`PyObject_ClearWeakRefs` at :1553) and the
+release of the items by `deque_clear` (:1555), whose `Py_DECREF`s can run `__del__`
+(left to the finalization scope limit, as a hook). -/
+structure DequeDeallocHooks (W : Type) where
+  clearWeakrefs : W → W
+  dropItems : W → W
+
+/-- `deque_dealloc` (_collectionsmodule.c:1546-1566): untrack (no visible effect),
+`FT_CLEAR_WEAKREFS(self, deque->weakreflist)` (:1553), which in the GIL build calls
+`PyObject_ClearWeakRefs` only when the deque has a weak reference list
+(`Include/internal/pycore_weakref.h:32-52`), then, when `leftblock != NULL` (:1554),
+`deque_clear(self)` (:1555) releases the items; the `freeblock` call and the free
+list (:1557-1563), `tp_free` and `Py_DECREF(tp)` (:1564-1565) have no visible effect
+beyond the releases. -/
+def dequeDealloc {W : Type} (h : DequeDeallocHooks W) (hasWeakrefs hasBlock : Bool) (w : W) : W :=
+  let w1 := if hasWeakrefs then h.clearWeakrefs w else w
+  if hasBlock then h.dropItems w1 else w1
+
 /-- `deque_clear` (_collectionsmodule.c:721-803): a fresh centred block. The
 `alternate_method` needs a failed `newblock`. `d.clear()`
 (`deque_clearmethod_impl`, :815-820) calls it. -/
@@ -851,7 +870,7 @@ def reduceRe {σ : Type} (d : Deque α) (state : Py σ) : Py (String × Option I
 `S` that holds both deques, may run any code on them, and may raise. -/
 abbrev RCmp (S α : Type) := S → α → α → Py Bool × S
 
-/-- The `switch` of `deque_richcompare` (_collectionsmodule.c:1724-1731) once one iterator
+/-- The `switch` of `deque_richcompare` (_collectionsmodule.c:1723-1730) once one iterator
 or both ran out: `more1`/`more2` say whether `x`/`y` is an item (not `NULL`). -/
 def endCmp (op : CmpOp) (more1 more2 : Bool) : Bool :=
   match op with
@@ -862,14 +881,25 @@ def endCmp (op : CmpOp) (more1 more2 : Bool) : Bool :=
   | .gt => more1
   | .ge => !more2
 
-/-- The search loop of `deque_richcompare` (_collectionsmodule.c:1696-1721) over the
+/-- The result of `deque_richcompare`: `NotImplemented` for a non-deque operand
+(:1670-1674), or the `PyObject *` of the comparison (`NULL` on error). -/
+inductive RichOut where
+  | notImpl
+  | res (r : Py Bool)
+  deriving Repr, DecidableEq
+
+/-- Wrap the `(PyObject *, world)` pair of the comparison loop as a `RichOut`. -/
+def resOf {S : Type} (p : Py Bool × S) : RichOut × S := (.res p.1, p.2)
+
+/-- The search loop of `deque_richcompare` (_collectionsmodule.c:1699-1722) over the
 deques' own iterators `it1` (of `gv s`) and `it2` (of `gw s`): `PyIter_Next(it1)`, an error
-ends the compare (:1697-1699); `PyIter_Next(it2)` (:1700), whose error (`y == NULL`, then
-`PyErr_Occurred()` at :1721-1722) also ends it; exhaustion of either gives `endCmp`;
-otherwise `b = PyObject_RichCompareBool(x, y, Py_EQ)` (:1703): `0` returns
-`PyObject_RichCompareBool(x, y, op)` (:1704-1708), `-1` returns NULL (:1711-1712), `1`
-goes on. Every callback sees the deques as the previous one left them, and the next
-`PyIter_Next` calls read the deques as they then are (`dequeiter_next`'s state check). -/
+ends the compare (:1700-1702); `PyIter_Next(it2)` (:1703), whose error (`y == NULL`, then
+`PyErr_Occurred()` at :1721-1722) also ends it; exhaustion of either gives `endCmp`
+(:1704-1705, :1723-1730); otherwise `b = PyObject_RichCompareBool(x, y, Py_EQ)` (:1706):
+`0` returns `PyObject_RichCompareBool(x, y, op)` (:1707-1712), `-1` returns NULL
+(:1715-1716), `1` goes on. Every callback sees the deques as the previous one left them,
+and the next `PyIter_Next` calls read the deques as they then are (`dequeiter_next`'s
+state check). -/
 def richLoopRe {S : Type} (gv gw : S → Deque α) (eq rich : RCmp S α) (op : CmpOp) :
     Nat → Iter → Iter → S → Py Bool × S
   | 0, _, _, s => (.error .modelFuel, s)
@@ -888,23 +918,26 @@ def richLoopRe {S : Type} (gv gw : S → Deque α) (eq rich : RCmp S α) (op : C
           | (.ok true, s) => richLoopRe gv gw eq rich op fuel it1 it2 s
         | _, _ => (.ok (endCmp op x.isSome y.isSome), s)
 
-/-- `deque_richcompare(v, w, op)` (_collectionsmodule.c:1664-1740) for two deques
-`v = gv s`, `w = gw s` (`same`: `v is w`). A non-deque operand gives `NotImplemented`
-(:1670-1675; the difftest checks it separately). The shortcuts on `Py_SIZE` (:1678-1691),
-then both iterators are made (:1694-1699) before any callback runs, then the loop. Its
-fuel `len(v) + 1` is enough: each `PyIter_Next(it1)` that yields lowers `it1`'s counter,
-which starts at `len(v)`. -/
-def richcompareRe {S : Type} (gv gw : S → Deque α) (eq rich : RCmp S α) (op : CmpOp)
-    (same : Bool) (s : S) : Py Bool × S :=
-  let v := gv s
-  let w := gw s
-  let vs := v.size
-  let ws := w.size
-  if op = .eq ∧ same then (.ok true, s)
-  else if op = .eq ∧ vs ≠ ws then (.ok false, s)
-  else if op = .ne ∧ same then (.ok false, s)
-  else if op = .ne ∧ vs ≠ ws then (.ok true, s)
-  else richLoopRe gv gw eq rich op (v.items.length + 1) v.iter w.iter s
+/-- `deque_richcompare(v, w, op)` (_collectionsmodule.c:1664-1740): `vDeque`/`wDeque`
+are `PyObject_TypeCheck(v/w, state->deque_type)` (:1670-1674); a false one gives
+`NotImplemented` before anything else is read. Otherwise `v = gv s`, `w = gw s`
+(`same`: `v is w`), the shortcuts on `Py_SIZE` (:1676-1690), then both iterators are
+made (:1693-1698) before any callback runs, then the loop. Its fuel `len(v) + 1` is
+enough: each `PyIter_Next(it1)` that yields lowers `it1`'s counter, which starts at
+`len(v)`. -/
+def richcompareRe {S : Type} (vDeque wDeque : Bool) (gv gw : S → Deque α)
+    (eq rich : RCmp S α) (op : CmpOp) (same : Bool) (s : S) : RichOut × S :=
+  if !vDeque || !wDeque then (.notImpl, s)
+  else
+    let v := gv s
+    let w := gw s
+    let vs := v.size
+    let ws := w.size
+    if op = .eq ∧ same then (.res (.ok true), s)
+    else if op = .eq ∧ vs ≠ ws then (.res (.ok false), s)
+    else if op = .ne ∧ same then (.res (.ok false), s)
+    else if op = .ne ∧ vs ≠ ws then (.res (.ok true), s)
+    else resOf (richLoopRe gv gw eq rich op (v.items.length + 1) v.iter w.iter s)
 
 end Deque
 

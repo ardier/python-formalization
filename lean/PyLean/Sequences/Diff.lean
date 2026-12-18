@@ -346,19 +346,34 @@ def stepDeque (s : DState) (op : Array Json) : Except String (Json × DState) :=
       let lift : Cmp DElem → Deque.RCmp (Deque DElem × Deque DElem) DElem := fun c s a b =>
         let (r, d') := c s.1 a b
         (r, (d', s.2))
-      let (r, s') := Deque.richcompareRe Prod.fst Prod.snd (lift dCmp) (lift (dRichRe o)) o false (d, other)
+      let (r, s') := Deque.richcompareRe true true Prod.fst Prod.snd (lift dCmp) (lift (dRichRe o)) o false (d, other)
+      let r ← match r with
+        | .notImpl => throw "cmp: notimpl"
+        | .res r => pure r
       return (pyJ toJson r, { s with d := s'.1 })
     else
       -- `other OP d`: `d` is the right operand
       let lift : Cmp DElem → Deque.RCmp (Deque DElem × Deque DElem) DElem := fun c s a b =>
         let (r, d') := c s.2 a b
         (r, (s.1, d'))
-      let (r, s') := Deque.richcompareRe Prod.fst Prod.snd (lift dCmp) (lift (dRichRe o)) o false (other, d)
+      let (r, s') := Deque.richcompareRe true true Prod.fst Prod.snd (lift dCmp) (lift (dRichRe o)) o false (other, d)
+      let r ← match r with
+        | .notImpl => throw "cmp_rev: notimpl"
+        | .res r => pure r
       return (pyJ toJson r, { s with d := s'.2 })
   | "cmp_self" =>
     let o ← jOp (← arg op 1)
-    let (r, d') := Deque.richcompareRe id id dCmp (dRichRe o) o true d
+    let (r, d') := Deque.richcompareRe true true id id dCmp (dRichRe o) o true d
+    let r ← match r with
+      | .notImpl => throw "cmp_self: notimpl"
+      | .res r => pure r
     return (pyJ toJson r, { s with d := d' })
+  | "cmp_other" =>
+    let o ← jOp (← arg op 1)
+    let (r, _) := Deque.richcompareRe true false id id dCmp (dRichRe o) o false d
+    match r with
+    | .notImpl => return same (okJ (toJson "NotImplemented"))
+    | .res r => return same (pyJ toJson r)
   | "it_new" =>
     let rev ← (← arg op 1).getBool?
     return ((okJ unitJ), { s with its := s.its.push ((if rev then d.reviter else d.iter), rev) })
@@ -1072,6 +1087,19 @@ def run (fn : String) (j : Json) : Except String Json := do
       | .ok a =>
         let (r, a', out) := arrToFile a (scriptWrite (← getInt j "mode").toNat (← getInt j "k").toNat)
         return okJ (Json.arr #[pyJ (fun _ => unitJ) r, toJson (out.map blockSum), toJson a'.items.length])
+  | "deque_dealloc" =>
+    let items ← jNats (← field j "items")
+    let wrs ← (← field j "weakrefs").getArr?
+    let names ← wrs.toList.mapM (fun w => do
+      match w.getObjVal? "name", w.getObjVal? "raises" with
+      | .ok nameJ, .ok raisesJ => return (← nameJ.getStr?, ← raisesJ.getBool?)
+      | _, _ => throw "deque_dealloc: weakref")
+    let h : Deque.DequeDeallocHooks (List String) := {
+      clearWeakrefs := fun log => names.reverse.foldl (fun acc p =>
+        acc ++ [p.1] ++ (if p.2 then ["U:" ++ p.1] else [])) log
+      dropItems := fun log => log ++ items.map (fun i => "del" ++ toString i) }
+    let w := Deque.dequeDealloc h (!names.isEmpty) true []
+    return okJ (Json.arr (w.map toJson).toArray)
   | _ => pure ()
   let ops := (← (← field j "ops").getArr?).toList
   match fn with
