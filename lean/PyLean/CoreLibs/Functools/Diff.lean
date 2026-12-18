@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.CoreLibs.Functools.Wrap
 import PyLean.CoreLibs.Functools.LruPtr
 import PyLean.CoreLibs.Functools.DescrDiff
+import PyLean.CoreLibs.Functools.Rows
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "functools.<name>"`.
 The dispatcher in `CoreLibs/Diff.lean` strips the `functools.` prefix. Most cases carry
@@ -870,6 +871,203 @@ def run (fn : String) (j : Json) : Except String Json := do
     pure (encPy id r)
   | "key_sig" => pure (okJ (toJson keyTextSignature))
   | "lru_misc" => pure (okJ (toJson [lruReduce (← getStr j "q")]))
+  | "rows_partial_new" =>
+    let base ← getNat j "base"
+    let callable ← getBool j "callable"
+    let innerKind ← getStr j "innerKind"
+    let innerArgs ← (← getArr j "inner_args").mapM parsePArg
+    let innerKw ← parseKwV (← field j "inner_kw")
+    let innerPh ← getNat j "inner_ph"
+    let args ← (← getArr j "args").mapM parsePArg
+    let kw ← parseKw (← field j "kw")
+    let mergeMode ← getStr j "merge"
+    let callArgs ← getIntList j "call_args"
+    let func : Fn Int :=
+      if !callable then .notCallable else
+      match innerKind with
+      | "partial" => .pobj none none (.base base) innerArgs innerKw innerPh
+      | "partial_dict" => .pobj none (some []) (.base base) innerArgs innerKw innerPh
+      | _ => .base base
+    let merge : List (String × Int) → List (String × Int) → Py (List (String × Int)) :=
+      if mergeMode == "err" then fun _ _ => .error (.valueError "eq")
+      else fun a b => .ok (mergeKw a b)
+    let r := partialNewC35 merge none func args kw
+    let fnTag : Fn Int → String := fun f => match f with | .pobj _ _ _ _ _ _ => "partial" | _ => "base"
+    let callJ : PObjC Int → Json := fun o =>
+      encPy calledJ (partialCallC35 (-1) (fun o' _ k => .ok (o', mergeKw o'.kw k))
+        ⟨o.fn, o.args, o.kw, o.phcount⟩ callArgs [])
+    pure (encPy (fun o => Json.mkObj [
+      ("fn", toJson (fnTag o.fn)), ("args", toJson (o.args.map pargJ)),
+      ("kw", kwJ o.kw), ("call", callJ o)]) r)
+  | "rows_partial_call" =>
+    let base ← getNat j "base"
+    let pargs ← (← getArr j "pargs").mapM parsePArg
+    let pkw ← parseKwV (← field j "pkw")
+    let ph ← getInt j "ph"
+    let args ← getIntList j "args"
+    let kw ← parseKwV (← field j "kw")
+    let mergeMode ← getStr j "merge"
+    let obj : PCallObj Int := ⟨.base base, pargs, pkw, ph⟩
+    let merge : PCallObj Int → List (String × Int) → List (String × Int) →
+        Py (PCallObj Int × List (String × Int)) :=
+      if mergeMode == "err" then fun _ _ _ => .error (.valueError "eq")
+      else fun o _ k => .ok (o, mergeKw o.kw k)
+    pure (encPy calledJ (partialCallC35 (-1) merge obj args kw))
+  | "rows_partial_setvectorcall" =>
+    let fnKind ← getStr j "fnKind"
+    let args ← getIntList j "args"
+    let kw ← parseKwV (← field j "kw")
+    let supports := fnKind == "func"
+    let func : Fn Int := .base 0
+    let r := dispatchVSlot (partialSetVectorcall supports) (-1) true func [.val 7] [] 0 args kw
+    pure (encPy calledJ r)
+  | "rows_keyobject_call" =>
+    let pos ← getIntList j "pos"
+    let kw ← parseKwV (← field j "kw")
+    let ko : KeyObj Int Int := ⟨fun a b => .ok (a - b), some 0⟩
+    let r := keyobjectCallC ko pos kw
+    pure (encPy (fun k => toJson (k.obj.getD (-999))) r)
+  | "rows_cmp_to_key" =>
+    let x ← getInt j "x"
+    let y ← getInt j "y"
+    let op ← parseCmp (← getStr j "op")
+    let Kops : KeyOps Int Bool := ⟨fun r o => .ok (match o with
+      | .lt => decide (r < 0) | .le => decide (r ≤ 0) | .eq => decide (r = 0)
+      | .ne => decide (r ≠ 0) | .gt => decide (r > 0) | .ge => decide (r ≥ 0)),
+      fun b => .ok b, id⟩
+    let mycmp : Int → Int → Py Int := fun a b => .ok (a - b)
+    let ko := cmpToKeyC mycmp
+    let cmpJ := encPy toJson (keyCompareC Kops mycmp op none (.key (some y)))
+    let callJ := encPy (fun (k : KeyObj Int Int) => toJson (k.obj.getD (-999))) (keyobjectCallC ko [x] [])
+    let chainJ := encPy (fun (k : KeyObj Int Int) => toJson (k.obj.getD (-999)))
+      (keyobjectCallC ko [x] [] >>= fun k1 => keyobjectCallC k1 [y] [])
+    pure (okJ (toJson [toJson ko.obj.isNone, cmpJ, callJ, chainJ, toJson keyTextSignature]))
+  | "rows_reduce" =>
+    let xs ← getIntList j "xs"
+    let err := match ← getStr j "iter" with
+      | "ValueError" => some (.valueError "mine")
+      | _ => none
+    let initial ← match ← getStr j "initial" with
+      | "null" => pure (none : Option Int)
+      | "sent" => pure (some (-999))
+      | _ => some <$> getInt j "initval"
+    let kind ← getStr j "kind"
+    let cond ← getStr j "keep"
+    let bad ← getOptInt j "bad"
+    let keepF : Int → Int → Bool := fun a b => match cond with
+      | "always" => true | "even" => (a + b) % 2 == 0 | "gt" => a > b | _ => false
+    let f : Nat → Int → Int → Py (Int × Bool) := fun _ a b =>
+      if some b == bad then .error (.valueError "f")
+      else
+        let r := if kind == "add" then a + b else a - b
+        .ok (r, !keepF a b)
+    let run := reduceC35 f (.iter xs err) initial
+    let resJ : Py Int → Json := encPy (fun v => if v == -999 then toJson "SENT" else toJson v)
+    let trace := run.trace.map Prod.snd
+    let stored := trace.filter (fun args => match args with
+      | [a, b] => keepF a b
+      | _ => false)
+    pure (okJ (Json.mkObj [("result", resJ run.result), ("trace", toJson trace), ("stored", toJson stored)]))
+  | "rows_lru_new" =>
+    let typedKind ← getStr j "typed"
+    let typedTest : Py Bool := match typedKind with
+      | "ok_true" => .ok true | "ok_false" => .ok false | _ => .error (.named "RuntimeError" "bool")
+    let callable ← getBool j "callable"
+    let maxKind ← getStr j "maxkind"
+    let idxName ← if maxKind == "index" then getStr j "idxname" else pure ""
+    let idxKind ← if maxKind == "index" then getStr j "idx" else pure ""
+    let idxN ← if idxKind == "int" then getInt j "n" else pure 0
+    let maxArg : MaxArgC := match maxKind with
+      | "none" => .none
+      | "index" =>
+        .index idxName (if idxKind == "error" then .error (.valueError "idx") else .ok idxN)
+      | _ => .other
+    let r := lruCacheNewC typedTest callable maxArg
+    let outJ : LruNewC → Json := fun o => Json.mkObj [
+      ("typed", if o.mode == .uncached then Json.null else toJson o.typed),
+      ("mode", toJson (match o.mode with
+        | .uncached => "uncached" | .infinite => "infinite" | .bounded n => s!"bounded:{n}")),
+      ("maxsize", toJson o.maxsize)]
+    pure (encPy outJ r)
+  | "rows_cache_info" =>
+    let mOpt ← match ← field j "maxsize" with
+      | .null => pure (none : Option Int)
+      | v => some <$> v.getInt?
+    let keys ← getIntList j "keys"
+    let callKind ← getStr j "callInfo"
+    let f : Int → Nat → Prog Int Int := fun k _ => .ret k
+    let (s, storedMax) :=
+      match mOpt with
+      | none =>
+        let (_, s) := keys.foldl (fun (acc : Unit × CLru Int Int) k =>
+          let (_, s') := callInf f (noFaults Int) 20 k acc.2
+          ((), s')) ((), emptyC)
+        (s, (-1 : Int))
+      | some mVal =>
+        if mVal ≤ 0 then
+          let (_, misses) := keys.foldl (fun (acc : Unit × Nat) k =>
+            let (_, m') := callNone f 20 k acc.2
+            ((), m')) ((), 0)
+          ({ emptyC with misses := misses }, (0 : Int))
+        else
+          let cfg : Cfg Int Int := ⟨mVal.toNat, f, noFaults Int, -1⟩
+          let (_, s) := keys.foldl (fun (acc : Unit × CLru Int Int) k =>
+            let (_, s') := callC cfg 20 k acc.2
+            ((), s')) ((), emptyC)
+          (s, mVal)
+    let callInfo : Nat → Nat → Option Int → Nat → Py CacheInfo := fun h mi mx c =>
+      if callKind == "raise" then .error (.valueError "ci")
+      else .ok ⟨h, mi, mx, c⟩
+    let r := infoCFull storedMax s callInfo
+    let outJ : CacheInfo → Json := fun ci => toJson [
+      toJson ci.hits, toJson ci.misses,
+      (match ci.maxsize with | none => Json.null | some m => toJson m), toJson ci.currsize]
+    pure (encPy outJ r)
+  | "rows_lru_reduce_copy" =>
+    let q ← getStr j "q"
+    let attrs : List (String × String) := if q == "" then [] else [("__qualname__", q)]
+    let r := lruReduceAttrs attrs
+    let c1 := lruCopy (1 : Nat)
+    let c2 := lruCopy (lruCopy (1 : Nat))
+    pure (okJ (toJson [encPy toJson r, toJson (decide (c1 = 1)), toJson (decide (c2 = 1))]))
+  | "rows_lru_call" =>
+    let mOpt ← match ← field j "maxsize" with
+      | .null => pure (none : Option Int)
+      | v => some <$> v.getInt?
+    let key ← getInt j "key"
+    let raiseF ← getBool j "raise"
+    let f : Int → Nat → Prog Int Int := fun k _ =>
+      if raiseF then .raise (.valueError "f") else .ret k
+    let out : Py Int × Nat × Nat × Int × Nat :=
+      match mOpt with
+      | none =>
+        let r := lruCacheCallC .infinite (fun _ _ _ => (.error .modelFuel, emptyC))
+          (callInf f (noFaults Int)) (fun _ _ => (.error .modelFuel, 0)) 20 key emptyC 0
+        (r.1, r.2.1.hits, r.2.1.misses, -1, r.2.1.cache.length)
+      | some m =>
+        if m ≤ 0 then
+          let r := lruCacheCallC .uncached (fun _ _ _ => (.error .modelFuel, emptyC))
+            (fun _ _ _ => (.error .modelFuel, emptyC)) (callNone f 20) 20 key emptyC 0
+          (r.1, 0, r.2.2, 0, 0)
+        else
+          let cfg : Cfg Int Int := ⟨m.toNat, f, noFaults Int, -1⟩
+          let r := lruCacheCallC .bounded (callC cfg) (fun _ _ _ => (.error .modelFuel, emptyC))
+            (fun _ _ => (.error .modelFuel, 0)) 20 key emptyC 0
+          (r.1, r.2.1.hits, r.2.1.misses, m, r.2.1.cache.length)
+    pure (okJ (toJson [encPy toJson out.1, toJson out.2.1, toJson out.2.2.1,
+      toJson out.2.2.2.1, toJson out.2.2.2.2]))
+  | "rows_lru_dealloc" =>
+    let wrs ← (← field j "weakrefs").getArr?
+    let names ← wrs.toList.mapM (fun w => do
+      match w.getObjVal? "name", w.getObjVal? "raises" with
+      | .ok nameJ, .ok raisesJ => return (← nameJ.getStr?, ← raisesJ.getBool?)
+      | _, _ => throw "rows_lru_dealloc: weakref")
+    let h : WeakDeallocHooks (List String) := {
+      clearWeakrefs := fun log => names.reverse.foldl (fun acc p =>
+        acc ++ [p.1] ++ (if p.2 then ["U:" ++ p.1] else [])) log
+      dropFields := fun log => log ++ ["drop"] }
+    let w := lruCacheDealloc h (!names.isEmpty) []
+    pure (okJ (Json.arr (w.map toJson).toArray))
   | _ => throw s!"unknown fn functools.{fn}"
 
 def handler : Handler := fun fn j => some (run fn j)

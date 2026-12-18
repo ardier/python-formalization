@@ -532,6 +532,50 @@ def reduceC35 {α : Type} (f : Nat → α → α → Py (α × Bool)) (seq : Sou
     ⟨.error (if isType then .typeError "reduce() arg 2 must support iteration" else e), []⟩
   | .iter items err => reduceCLoop35 f initial items err 0 1 true []
 
+theorem reduceCLoop35_pure {α : Type} (g : α → α → Py α) :
+    ∀ (res : Option α) (xs : List α) (err : Option PyExc) (trace : List (Nat × List α)),
+      (reduceCLoop35 (fun _ a b => (g a b).map (fun r => (r, true))) res xs err 0 1 true trace).result =
+        reduceCLoop g res xs err
+  | res, [], err, trace => by
+    cases res <;> cases err <;> rfl
+  | none, x :: xs, err, trace => by
+    simp only [reduceCLoop35, reduceCLoop]
+    exact reduceCLoop35_pure g (some x) xs err trace
+  | some v, x :: xs, err, trace => by
+    cases h : g v x with
+    | error e =>
+      simp [reduceCLoop35, reduceCLoop, h, Except.map, bind, Except.bind, pure, Except.pure]
+    | ok r =>
+      simp [reduceCLoop35, reduceCLoop, h, Except.map, bind, Except.bind, pure, Except.pure]
+      exact reduceCLoop35_pure g (some r) xs err _
+
+theorem reduceCLoop35_pure_trace_gen {α : Type} (g : α → α → Py α) :
+    ∀ (res : Option α) (xs : List α) (err : Option PyExc) (trace : List (Nat × List α)) (p),
+      p ∈ (reduceCLoop35 (fun _ a b => (g a b).map (fun r => (r, true))) res xs err 0 1 true trace).trace →
+      p ∈ trace ∨ p.1 = 0
+  | res, [], err, trace, p => by
+    intro hp
+    left
+    cases res <;> cases err <;> simpa [reduceCLoop35] using hp
+  | none, x :: xs, err, trace, p => by
+    intro hp
+    exact reduceCLoop35_pure_trace_gen g (some x) xs err trace p (by simpa [reduceCLoop35] using hp)
+  | some v, x :: xs, err, trace, p => by
+    intro hp
+    cases h : g v x with
+    | error e =>
+      simp [reduceCLoop35, h, Except.map, bind, Except.bind, pure, Except.pure] at hp
+      rcases hp with hp | hp
+      · exact Or.inl hp
+      · right; rw [hp]
+    | ok r =>
+      simp [reduceCLoop35, h, Except.map, bind, Except.bind, pure, Except.pure] at hp
+      rcases reduceCLoop35_pure_trace_gen g (some r) xs err (trace ++ [(0, [v, x])]) p hp with hp | hp
+      · rcases List.mem_append.1 hp with hp | hp
+        · exact Or.inl hp
+        · right; simp only [List.mem_singleton] at hp; rw [hp]
+      · exact Or.inr hp
+
 /-- `_functools_reduce_impl` for every iterable, function and initial value: a TypeError from
 `PyObject_GetIter` becomes the fixed message; any other `__iter__` exception propagates; an empty
 iterable with `initial = none` raises `TypeError('reduce() of empty iterable with no initial value')`,
@@ -554,16 +598,38 @@ def ReduceC35Body : Prop :=
     (∀ x xs', (reduceC35 f (.iter (x :: xs') err) initial).result =
         (reduceCLoop35 f initial (x :: xs') err 0 1 true []).result) ∧
     (∀ x xs', (reduceC35 f (.iter (x :: xs') err) initial).trace =
-        (reduceCLoop35 f initial (x :: xs') err 0 1 true []).trace)
+        (reduceCLoop35 f initial (x :: xs') err 0 1 true []).trace) ∧
+    (∀ (g : α → α → Py α) (res : Option α) (xs' : List α) (err' : Option PyExc),
+      (reduceC35 (fun _ a b => (g a b).map (fun r => (r, true))) (.iter xs' err') res).result =
+        reduceCLoop g res xs' err') ∧
+    (∀ (g : α → α → Py α) (res : Option α) (xs' : List α) (err' : Option PyExc),
+      ∀ p ∈ (reduceC35 (fun _ a b => (g a b).map (fun r => (r, true))) (.iter xs' err') res).trace,
+        p.1 = 0) ∧
+    (∀ (a b c r s : α), f 0 a b = .ok (r, false) → f 1 r c = .ok (s, true) →
+      (reduceC35 f (.iter [b, c] none) (some a)).trace.map Prod.fst = [0, 1]) ∧
+    (∀ (a b c r s : α), f 0 a b = .ok (r, true) → f 0 r c = .ok (s, true) →
+      (reduceC35 f (.iter [b, c] none) (some a)).trace.map Prod.fst = [0, 0])
 
 theorem reduceC35Body_proven : ReduceC35Body := by
   intro α f xs err initial e
-  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl, ?_, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · cases e <;> rfl
   · rfl
   · intro v; rfl
   · intro x xs'; rfl
   · intro x xs'; rfl
+  · intro g res xs' err'
+    simpa [reduceC35] using reduceCLoop35_pure g res xs' err' []
+  · intro g res xs' err' p hp
+    have hp' : p ∈ (reduceCLoop35 (fun _ a b => (g a b).map (fun r => (r, true)))
+        res xs' err' 0 1 true []).trace := by simpa [reduceC35] using hp
+    rcases reduceCLoop35_pure_trace_gen g res xs' err' [] p hp' with h | h
+    · simp at h
+    · exact h
+  · intro a b c r s h1 h2
+    simp [reduceC35, reduceCLoop35, h1, h2]
+  · intro a b c r s h1 h2
+    simp [reduceC35, reduceCLoop35, h1, h2]
 
 /-! ### `lru_cache_new` -/
 
@@ -813,7 +879,7 @@ name is present, the AttributeError message of a missing attribute otherwise. -/
 def lruReduceAttrs {α : Type} (attrs : List (String × α)) : Py α :=
   match attrs.lookup "__qualname__" with
   | some v => .ok v
-  | none => .error (.named "AttributeError" "~'functools._lru_cache_wrapper' object has no attribute '__qualname__'")
+  | none => .error (.named "AttributeError" "'functools._lru_cache_wrapper' object has no attribute '__qualname__'")
 
 /-- `lru_cache_reduce` for every attribute lookup and wrapper: the result is the lookup's outcome,
 the same object or exception; for an attribute list the `__qualname__` value is returned when
