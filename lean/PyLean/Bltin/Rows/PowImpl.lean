@@ -62,7 +62,8 @@ body. -/
 `exp` and the optional `mod` may be given by position or by name, in any order; `mod` defaults
 to `None` (:2282). -/
 def powModel (rt : Rt) (args : List Val) (kw : Kw) : M Val := do
-  -- `nargs + nkwargs > len` for `"OO|O:pow"`, Python/getargs.c:2333-2346; with no positional
+  -- `nargs + nkwargs > len` for `"OO|O:pow"`, Python/getargs.c:2333-2346
+  -- (`vgetargskeywordsfast_impl`; not _PyArg_UnpackKeywords at :2576); with no positional
   -- argument the message says "keyword arguments".
   if args.length + kw.length > 3 then
     if args.length == 0 then
@@ -81,9 +82,10 @@ def powModel (rt : Rt) (args : List Val) (kw : Kw) : M Val := do
     p.1 < args.length && (kw.find? (fun q => q.1 == p.2)).isSome
   if let some (i, n) := dup then
     typeErr s!"argument for pow() given by name ('{n}') and position ({i + 1})"
-  -- `pow() got an unexpected keyword argument '<name>'` (Python/getargs.c).
+  -- `pow() got an unexpected keyword argument '<name>'`, followed by ` Did you mean '<kw>'?`
+  -- from `_Py_CalculateSuggestions` when close (Python/getargs.c:1605-1615, :1979-1995).
   if let some (n, _) := kw.find? (fun p => p.1 != "base" && p.1 != "exp" && p.1 != "mod") then
-    typeErr s!"pow() got an unexpected keyword argument '{n}'"
+    typeErr (unexpectedKwMsg "pow" ["base", "exp", "mod"] n)
   builtinPow rt base exp ((get 2 "mod").getD .none)          -- :2295
 
 /-! ## What the body promises -/
@@ -249,11 +251,13 @@ def PowArgs : Prop :=
     (∀ (b x e : Val), powModel rt [b] [("base", x), ("exp", e)] w =
       (typeErr "argument for pow() given by name ('base') and position (1)" : M Val) w) ∧
     (∀ (b e x : Val), powModel rt [b, e] [("x", x)] w =
-      (typeErr "pow() got an unexpected keyword argument 'x'" : M Val) w)
+      (typeErr "pow() got an unexpected keyword argument 'x'" : M Val) w) ∧
+    (∀ (b e x : Val), powModel rt [b, e] [("modd", x)] w =
+      (typeErr "pow() got an unexpected keyword argument 'modd'. Did you mean 'mod'?" : M Val) w)
 
 theorem powArgs_proven : PowArgs := by
   intro rt w
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro b e; simp [powModel]
   · intro b e m; simp [powModel]
   · intro b e; simp [powModel]
@@ -290,6 +294,10 @@ theorem powArgs_proven : PowArgs := by
     decide
   · intro b e x
     simp [powModel, typeErr, raiseC]
+    decide +kernel
+  · intro b e x
+    simp [powModel, typeErr, raiseC, unexpectedKwMsg, calcSuggestion]
+    decide +kernel
 
 /-! ## Registry and difftest -/
 
@@ -301,8 +309,8 @@ def entries : List Entry := [
     status := .proven, prop := ``PowValue, thm := some ``powValue_proven },
   { id := "bltin-pow-impl-args", pyFile := "Python/bltinmodule.c"
     pyFns := ["builtin_pow_impl"]
-    statement := "pow takes base and exp, and an optional mod defaulting to None, by position or by name in any order, and runs PyNumber_Power with them; more than 3 arguments raise TypeError 'pow() takes at most 3 arguments (N given)' ('pow() takes at most 3 keyword arguments (N given)' with no positional argument), a missing base or exp raises \"pow() missing required argument '<name>' (pos <i>)\" before a duplicate or unknown keyword, a parameter given twice raises \"argument for pow() given by name ('<name>') and position (<i>)\", and any other keyword raises \"pow() got an unexpected keyword argument '<name>'\"."
-    source := "docstring, Python/bltinmodule.c:2276-2288 (clinic input); Python/getargs.c (vgetargskeywordsfast)"
+    statement := "pow takes base and exp, and an optional mod defaulting to None, by position or by name in any order, and runs PyNumber_Power with them; more than 3 arguments raise TypeError 'pow() takes at most 3 arguments (N given)' ('pow() takes at most 3 keyword arguments (N given)' with no positional argument), a missing base or exp raises \"pow() missing required argument '<name>' (pos <i>)\" before a duplicate or unknown keyword, a parameter given twice raises \"argument for pow() given by name ('<name>') and position (<i>)\", and any other keyword raises \"pow() got an unexpected keyword argument '<name>'\" with \". Did you mean '<near>'?\" when _Py_CalculateSuggestions finds a close parameter name (e.g. modd -> mod)."
+    source := "docstring, Python/bltinmodule.c:2276-2288 (clinic input); Python/getargs.c:1605-1615 and :1979-1995, :2333-2346 (vgetargskeywordsfast_impl)"
     status := .proven, prop := ``PowArgs, thm := some ``powArgs_proven }
 ]
 

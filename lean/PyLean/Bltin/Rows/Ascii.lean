@@ -7,9 +7,9 @@ import PyLean.Bltin.Scenario
 /-!
 `builtin_ascii`, Python/bltinmodule.c:487-491, CPython 3.15.2, over the object model of
 `TypeObj` (`World`, `Rt`, `M`). The body is the single call `return PyObject_ASCII(obj);`
-(:490). `PyObject_ASCII` (Objects/object.c:844-868) first calls `PyObject_Repr`, modelled by
-`pyRepr` (TypeObj/Protocol.lean), and then, unless the result is already ASCII, rewrites every
-non-ASCII character with `backslashreplace` (`\xhh`, `\uhhhh`, `\Uhhhhhhhh`), whose model is
+(:490). `PyObject_ASCII` (Objects/object.c:844-868) first calls `PyObject_Repr` at Objects/object.c:848,
+modelled by `pyRepr` (TypeObj/Protocol.lean), and then, unless the result is already ASCII,
+rewrites every non-ASCII character with `backslashreplace` (`\xhh`, `\uhhhh`, `\Uhhhhhhhh`), whose model is
 `PyLean.UnicodeObj.asciiEscapeChar` (UnicodeObj/FormatPercent.lean:535-541). A user `__repr__`
 runs through `rt`, so it may raise, return anything, or change the world; every one of those
 outcomes is part of the body and propagates as C does.
@@ -33,10 +33,10 @@ the same composition as `asciiG` (UnicodeObj/FormatStr.lean:93-95) and `FObj.asc
 exception from `PyObject_Repr`, including the `TypeError` for a `__repr__` result that is not a
 `str`, propagates unchanged. -/
 def builtinAscii (rt : Rt) (obj : Val) : M Val := do
-  let s ← pyRepr rt obj                          -- :490, PyObject_Repr (Objects/object.c:851)
-  pure (.str (escapeAscii s))                     -- :858-866, `_PyUnicode_AsASCIIString(..., "backslashreplace")`
+  let s ← pyRepr rt obj                          -- :490, PyObject_Repr (Objects/object.c:848)
+  pure (.str (escapeAscii s))                     -- Objects/object.c:856-867, `_PyUnicode_AsASCIIString(..., "backslashreplace")`
 
-/-- **`ascii(obj)` is the ASCII-only representation promised by the docstring** (:478-484):
+/-- **`ascii(obj)` is the ASCII-only representation promised by the docstring** (:478-483):
 `repr(obj)`, with every non-ASCII character escaped by `\x`, `\u` or `\U`. Over every runtime,
 object and world: when `PyObject_Repr` yields the text `s` leaving world `w₁`, `ascii` returns
 the `str` holding `escapeAscii s` in `w₁`; when `PyObject_Repr` raises `e` leaving `w₁`, `ascii`
@@ -71,7 +71,7 @@ def entries : List Entry := [
   { id := "bltin-ascii-value", pyFile := "Python/bltinmodule.c"
     pyFns := ["builtin_ascii"]
     statement := "ascii(obj) is repr(obj) with every non-ASCII character escaped by \\x, \\u or \\U, so the result is ASCII-only; an exception from a user __repr__ propagates unchanged, and a __repr__ result that is not a str raises TypeError 'X.__repr__() must return a str, not Y'."
-    source := "docstring, Python/bltinmodule.c:478-484"
+    source := "docstring, Python/bltinmodule.c:478-483; Objects/object.c:848, :856-867"
     status := .proven, prop := ``AsciiValue, thm := some ``asciiValue_proven }
 ]
 

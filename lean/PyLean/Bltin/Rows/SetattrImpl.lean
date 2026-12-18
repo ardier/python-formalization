@@ -8,15 +8,14 @@ import PyLean.Bltin.Scenario
 
 The body is one call: `PyObject_SetAttr(obj, name, value)` (:1820), whose model in
 `PyLean.TypeObj` is `Rt.setAttr` (`pySetAttr`, Objects/object.c:1509, dispatching on
-`tp_setattro`). Before any slot runs, CPython checks that the name is a `str`
-(`PyObject_GenericSetAttr`, Objects/object.c:1902), which is `attrName`; a `str`
-subclass passes (`strOf`). Success is `Py_RETURN_NONE` (:1822), and a failure is
+`tp_setattro`). Before any slot runs, `PyObject_SetAttr` checks that the name is a `str`
+(Objects/object.c:1524-1528), which is `attrName`; a `str` subclass passes (`strOf`). Success is `Py_RETURN_NONE` (:1822), and a failure is
 `return NULL` (:1821): the exception propagates exactly as `PyObject_SetAttr` left it.
 
 The clinic signature `obj: object / name: object / value: object /`
 (Python/bltinmodule.c:1802-1808) makes the three parameters positional-only with no
 defaults, and the builtin takes no keywords: the wrapper rejects keywords, then
-`_PyArg_CheckPositional` counts the arguments (:1819 clinic start).
+`_PyArg_CheckPositional` counts the arguments (clinic/bltinmodule.c.h:783).
 -/
 
 namespace PyLean.Bltin.SetattrImpl
@@ -25,10 +24,10 @@ open Lean PyLean PyLean.Diff PyLean.Registry PyLean.TypeObj
 
 /-- `builtin_setattr_impl`, Python/bltinmodule.c:1816-1823, for an argument list the
 clinic has already unpacked: `obj.name = value`. The name must be a `str`
-(`attrName`, Objects/object.c:1902), the value is passed through unchanged to
-`tp_setattro`, and the result is `None` on success. -/
+(`attrName`, PyObject_SetAttr's own pre-slot check, Objects/object.c:1524-1528), the value is
+passed through unchanged to `tp_setattro`, and the result is `None` on success. -/
 def setattrImpl (rt : Rt) (obj name value : Val) : M Val := do
-  let n ← attrName name               -- Objects/object.c:1902 (PyObject_GenericSetAttr)
+  let n ← attrName name               -- Objects/object.c:1524-1528 (PyObject_SetAttr)
   rt.setAttr obj n (some value)       -- :1820 PyObject_SetAttr(obj, name, value);
                                       -- :1821 `!= 0 -> return NULL`, i.e. M's error bind
   pure .none                          -- :1822 Py_RETURN_NONE
@@ -37,7 +36,8 @@ def setattrImpl (rt : Rt) (obj name value : Val) : M Val := do
 `obj`, `name` and `value` are three positional-only parameters without defaults
 (Python/bltinmodule.c:1802-1808) and the `METH_FASTCALL` entry point takes no
 keywords, so a keyword is a `TypeError` before anything else, and the count check
-(`_PyArg_CheckPositional`, :1819) names the missing or extra arguments. -/
+(`_PyArg_CheckPositional`, clinic/bltinmodule.c.h:783) names the missing or extra
+arguments. -/
 def builtinSetattr (rt : Rt) (args : List Val) (kw : Kw) : M Val := do
   unless kw.isEmpty do
     typeErr "setattr() takes no keyword arguments"
@@ -55,8 +55,8 @@ followed by `None`. Over every world and every `rt`:
   when it failed (the class's `__setattr__`, a descriptor's `__set__`, or any user code
   they call may raise, and its exception is the builtin's);
 * for a name that is not a `str` the assignment is never attempted: `TypeError`
-  "attribute name must be string, not '<type>'" (the check `PyObject_GenericSetAttr`
-  makes first, Objects/object.c:1902);
+  "attribute name must be string, not '<type>'" (the check `PyObject_SetAttr` makes
+  first, Objects/object.c:1524-1528);
 * any keyword, and any number of positional arguments other than three, are the
   `TypeError`s of the clinic/`METH_FASTCALL` wrapper, before any attribute is touched. -/
 def SetattrIsAssignment : Prop :=
