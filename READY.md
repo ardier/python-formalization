@@ -20,3 +20,17 @@ Settles all 5 todo rows of `Objects/listobject.c`: 4 modelled, 1 excluded.
 - `python3 scripts/check_coverage.py`: exit 0.
 - `difftest/bytesobj_diff.py --family seq --cases 50000 --seed 1`: 50000/50000 agree on CPython 3.15.2.
 - `difftest/listsort_diff.py --cases 50000 --seed 1`: 50000/50000 agree on CPython 3.15.2.
+
+## Round 5 mirror-review fix (claude-r5)
+
+`merge_force_collapse` was NOT FAITHFUL because `forceCollapse` took a total merge function and
+had no error return. Added `forceCollapseC` in `ListSort/Rows.lean` with the merge function
+returning `(state, ok)` (ok = false is `merge_at < 0`), the C stack update before the merge
+(:2641-2647), early failure return leaving the reduced stack (C `return -1`, :2760-2761), and
+success/failure stack-length clauses (`min n 1` on success; `1 <= length < n` on failure, with the
+immediate failure length n-1 > 1 for three or more runs); the permutation clause uses the fallible
+`mergeAtArrF` on success and failure alike. Entry `listsort-merge-force-collapse` updated.
+
+Evidence: lake build 4726 jobs; Audit 6083 properties: 5274 proven, 711 refuted, 98 open, 0
+failing; check_coverage rc 0; `difftest/listsort_diff.py --cases 50000 --seed 1` 50000/50000 agree
+on CPython 3.15.2.
