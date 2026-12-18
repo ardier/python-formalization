@@ -169,7 +169,7 @@ def gen_partial_new(rng):
         if rng.random() < 0.05:
             kw[rng.choice(["a", "b"])] = "PH"
     return {"mod": "corelibs", "fn": "functools.rows_partial_new", "base": 0,
-            "callable": callable_, "innerKind": inner_kind,
+            "nofunc": rng.random() < 0.05, "callable": callable_, "innerKind": inner_kind,
             "inner_args": inner_args, "inner_kw": [[k, v] for k, v in inner_kw.items()],
             "inner_ph": inner_ph, "args": args, "kw": [[k, v] for k, v in kw.items()],
             "merge": "ok", "call_args": [101, 102, 103, 104, 105, 106, 107, 108]}
@@ -193,6 +193,8 @@ def run_partial_new(c):
             inner.__dict__["x"] = 1
         func = inner
 
+    if c.get("nofunc"):
+        return py_res(lambda: functools.partial())
     def go():
         r = functools.partial(func, *args, **kw)
         if c["innerKind"] in ("partial", "partial_dict") and c["callable"]:

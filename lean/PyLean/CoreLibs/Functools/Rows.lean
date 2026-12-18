@@ -70,11 +70,23 @@ inductive VSlot where
   | vectorcall
   deriving Repr, DecidableEq
 
+/-- `PyVectorcall_Function(pto->fn)` as far as `partial_setvectorcall` can see it: non-NULL
+when the callable's type has a vectorcall slot with a function in it. `vcBase id` is that answer
+for the base callables; a bound method always has `method_vectorcall` (`Objects/classobject.c:81`);
+a partial object has the slot `partial_new`/`partial_setstate` set from its own `fn`, and a
+non-callable or a callable that raises has none. -/
+def fnVectorcall {α : Type} (vcBase : Nat → Bool) : Fn α → Bool
+  | .base id => vcBase id
+  | .notCallable => false
+  | .fails _ => false
+  | .bound _ _ => true
+  | .pobj _ _ inner _ _ _ => fnVectorcall vcBase inner
+
 /-- `partial_setvectorcall` (Modules/_functoolsmodule.c:575-587): `PyVectorcall_Function(pto->fn)`
-is `supports`; when it is NULL the slot becomes NULL (:577-579), otherwise `partial_vectorcall`
+on the wrapped function `func`; NULL stores NULL (:577-579), non-NULL stores `partial_vectorcall`
 (:584-586). -/
-def partialSetVectorcall (supports : Bool) : VSlot :=
-  if supports then .vectorcall else .none
+def partialSetVectorcall {α : Type} (vcBase : Nat → Bool) (func : Fn α) : VSlot :=
+  if fnVectorcall vcBase func then .vectorcall else .none
 
 /-- The call through the selected slot: `partial_vectorcall` when the slot holds it, otherwise
 `partial_call`. -/
@@ -85,23 +97,72 @@ def dispatchVSlot {α : Type} (slot : VSlot) (phv : α) (offset : Bool) (func : 
   | .vectorcall => partialVectorcall phv offset func pargs pkw ph args kw
   | .none => partialCallC func pargs pkw ph args kw
 
-/-- `partial_setvectorcall` for every function and support answer: the slot is
-`partial_vectorcall` exactly when `PyVectorcall_Function(pto->fn)` is non-NULL, and a call through
-the slot is `partial_vectorcall` on that branch and `partial_call` on the other. The stale-phcount
-state where the two paths differ is decided by this choice (see `PartialVectorcallOffsetDecides`). -/
+/-- `partial_setvectorcall` for every wrapped function: the slot is `partial_vectorcall` exactly
+when `PyVectorcall_Function` finds a slot on `pto->fn`, and a call through the slot runs
+`partial_vectorcall` on that branch and `partial_call` on the other; on a well-formed partial the
+two paths agree (`partialVectorcall_spec`), so the choice only matters for stale `__setstate__`
+states. The structural cases pin `fnVectorcall` (not-callable and partial-without-slot: NULL; bound
+method: non-NULL; partial: its `fn`'s answer). -/
 def PartialSetvectorcallBody : Prop :=
-  ∀ (α : Type) (phv : α) (offset : Bool) (func : Fn α) (pargs : List (PArg α))
-    (pkw : List (String × α)) (ph : Nat) (args : List α) (kw : List (String × α)) (supports : Bool),
-    partialSetVectorcall supports = (if supports then VSlot.vectorcall else VSlot.none) ∧
-    dispatchVSlot (partialSetVectorcall supports) phv offset func pargs pkw ph args kw =
-      (if supports then partialVectorcall phv offset func pargs pkw ph args kw
-       else partialCallC func pargs pkw ph args kw)
+  ∀ (α : Type) (vcBase : Nat → Bool) (phv : α) (offset : Bool) (func : Fn α)
+    (pargs : List (PArg α)) (pkw : List (String × α)) (ph : Nat) (args : List α)
+    (kw : List (String × α)),
+    (fnVectorcall vcBase func = true →
+      partialSetVectorcall vcBase func = .vectorcall ∧
+      dispatchVSlot (partialSetVectorcall vcBase func) phv offset func pargs pkw ph args kw =
+        partialVectorcall phv offset func pargs pkw ph args kw) ∧
+    (fnVectorcall vcBase func = false →
+      partialSetVectorcall vcBase func = .none ∧
+      dispatchVSlot (partialSetVectorcall vcBase func) phv offset func pargs pkw ph args kw =
+        partialCallC func pargs pkw ph args kw) ∧
+    (PWf pargs ph → KwOk kw →
+      dispatchVSlot (partialSetVectorcall vcBase func) phv offset func pargs pkw ph args kw =
+        partialVectorcall phv offset func pargs pkw ph args kw ∧
+      dispatchVSlot (partialSetVectorcall vcBase func) phv offset func pargs pkw ph args kw =
+        partialCallC func pargs pkw ph args kw) ∧
+    partialSetVectorcall (α := α) vcBase (.notCallable : Fn α) = .none ∧
+    partialSetVectorcall (α := α) (fun _ => true) (.base 0 : Fn α) = .vectorcall ∧
+    partialSetVectorcall (α := α) (fun _ => false) (.base 0 : Fn α) = .none ∧
+    (∀ f s, partialSetVectorcall (α := α) vcBase (.bound f s : Fn α) = .vectorcall) ∧
+    (∀ o d g a k p, partialSetVectorcall (α := α) vcBase (.pobj o d g a k p : Fn α) =
+      partialSetVectorcall (α := α) vcBase g)
 
-theorem partialSetvectorcallBody_proven : PartialSetvectorcallBody := by
-  intro α phv offset func pargs pkw ph args kw supports
-  refine ⟨?_, ?_⟩
-  · cases supports <;> rfl
-  · cases supports <;> rfl
+theorem partialSetVectorcallBody_proven : PartialSetvectorcallBody := by
+  unfold PartialSetvectorcallBody
+  intro α vcBase phv offset func pargs pkw ph args kw
+  refine ⟨fun h => ?_, fun h => ?_, fun hw hk => ?_, rfl, rfl, rfl, fun f s => rfl, fun o d g a k p => rfl⟩
+  · refine ⟨by simp [partialSetVectorcall, h], ?_⟩
+    have hs : partialSetVectorcall vcBase func = .vectorcall := by simp [partialSetVectorcall, h]
+    rw [hs]
+    rfl
+  · refine ⟨by simp [partialSetVectorcall, h], ?_⟩
+    have hs : partialSetVectorcall vcBase func = .none := by simp [partialSetVectorcall, h]
+    rw [hs]
+    rfl
+  · have hc := partialVectorcall_spec phv offset func pargs pkw kw ph args hw hk
+    constructor
+    · by_cases h : fnVectorcall vcBase func = true
+      · have hs : partialSetVectorcall vcBase func = .vectorcall := by simp [partialSetVectorcall, h]
+        rw [hs]
+        rfl
+      · have hf : fnVectorcall vcBase func = false := by
+          cases hb : fnVectorcall vcBase func <;> simp_all
+        have hs : partialSetVectorcall vcBase func = .none := by simp [partialSetVectorcall, hf]
+        rw [hs]
+        change partialCallC func pargs pkw ph args kw =
+          partialVectorcall phv offset func pargs pkw ph args kw
+        rw [← hc]
+    · by_cases h : fnVectorcall vcBase func = true
+      · have hs : partialSetVectorcall vcBase func = .vectorcall := by simp [partialSetVectorcall, h]
+        rw [hs]
+        change partialVectorcall phv offset func pargs pkw ph args kw =
+          partialCallC func pargs pkw ph args kw
+        rw [hc]
+      · have hf : fnVectorcall vcBase func = false := by
+          cases hb : fnVectorcall vcBase func <;> simp_all
+        have hs : partialSetVectorcall vcBase func = .none := by simp [partialSetVectorcall, hf]
+        rw [hs]
+        rfl
 
 /-! ### `keyobject_call` and `_functools_cmp_to_key_impl` -/
 
@@ -187,12 +248,16 @@ theorem cmpToKeyFactoryBody_proven : CmpToKeyFactoryBody := by
 /-! ### `partial_new` -/
 
 /-- A partial built by `partial_new`, with the C `phcount` as a signed `Py_ssize_t` (the stale
-states of `__setstate__` can drive it negative). -/
+states of `__setstate__` can drive it negative), the type allocated by `type->tp_alloc(type, 0)`
+(:226, `override`), the stored `placeholder` (:231) and the `vectorcall` slot set at :320. -/
 structure PObjC (α : Type) where
   fn : Fn α
   args : List (PArg α)
   kw : List (String × α)
   phcount : Int
+  override : Option Nat := none
+  placeholder : PArg α := .ph
+  vectorcall : VSlot := .none
   deriving Repr, DecidableEq
 
 /-- An unchecked read past `new_args`, Modules/_functoolsmodule.c:269-271. -/
@@ -223,7 +288,7 @@ def cFlattenLoop {α : Type} (pargs newArgs : List (PArg α)) :
       | none => none
       | some x => cFlattenLoop pargs newArgs n (i + 1) (j + 1) pph (x :: acc)
 
-/-- `PyDict_Copy(pto_kw)` then `PyDict_Merge(..., kw, 1)` (:304-312): with no stored keywords the
+/-- `PyDict_Copy(pto_kw)` then `PyDict_Merge(..., kw, 1)` (:295-313): with no stored keywords the
 call's keywords are the result; with no call keywords the stored dict is copied; otherwise the
 fallible merge hook runs and its exception propagates. -/
 def mergeKwC {α : Type} (merge : List (String × α) → List (String × α) → Py (List (String × α)))
@@ -232,15 +297,21 @@ def mergeKwC {α : Type} (merge : List (String × α) → List (String × α) �
   else if kw'.isEmpty then .ok pkw
   else merge pkw kw'
 
-/-- `partial_new` (Modules/_functoolsmodule.c:161-322): validation (:167-204), flattening when
-`func` is a `partial` whose `__dict__` was never created (:212-223, :247-279), the keyword merge
-(:297-313) and the resulting fields. -/
-def partialNewC35 {α : Type}
+/-- `partial_new` (Modules/_functoolsmodule.c:161-322): `new_nargs = PyTuple_GET_SIZE(args) - 1 < 0`
+is the at-least-one-argument TypeError (:168-172); validation (:174-204); flattening when `func` is
+a `partial` whose `__dict__` was never created (:212-223, :247-279), the keyword merge (:295-313),
+the `tp_alloc` result type `outer` (:226), the placeholder store (:231) and the vectorcall store
+(:320). -/
+def partialNewC35 {α : Type} (vcBase : Nat → Bool)
     (merge : List (String × α) → List (String × α) → Py (List (String × α)))
-    (outer : Option Nat) (func : Fn α) (args : List (PArg α))
+    (outer : Option Nat) (func : Option (Fn α)) (args : List (PArg α))
     (kw : List (String × PArg α)) : Py (PObjC α) := do
+  let some func := func | .error (.typeError "type 'partial' takes at least one argument")
   let kw' ← validateNew func args kw
   let newPh := phCount args.dropLast
+  let mk (f : Fn α) (a : List (PArg α)) (k : List (String × α)) (ph : Int) : PObjC α :=
+    { fn := f, args := a, kw := k, phcount := ph, override := outer,
+      placeholder := .ph, vectorcall := partialSetVectorcall vcBase f }
   match func with
   | .pobj _ none inner pargs pkw pph =>
     if pph > 0 ∧ !args.isEmpty then
@@ -250,65 +321,84 @@ def partialNewC35 {α : Type}
       | none => .error oobNewArgs
       | some (totArgs, pph') =>
         let kwRes ← mergeKwC merge pkw kw'
-        pure ⟨inner, totArgs, kwRes, pph' + (newPh : Int)⟩
+        pure (mk inner totArgs kwRes (pph' + (newPh : Int)))
     else
       let kwRes ← mergeKwC merge pkw kw'
-      pure ⟨inner, pargs ++ args, kwRes, (pph : Int) + (newPh : Int)⟩
-  | _ => pure ⟨func, args, kw', (newPh : Int)⟩
+      pure (mk inner (pargs ++ args) kwRes ((pph : Int) + (newPh : Int)))
+  | _ => pure (mk func args kw' (newPh : Int))
 
-/-- `partial_new` for every merge hook, function, argument list and keyword list: the three
-validation errors come in the C order (:174-204); a non-partial or a partial with an instance
-`__dict__` keeps `func` and stores `new_args` with `phcount = phcount(new_args)` (:254-255,
-:287-293); a partial without `__dict__` with `pto_phcount > 0` and nonempty new args runs the
-index loop (:247-279), giving its exact result and `phcount = pto_phcount_after_loop + phcount`;
-a read past `new_args` is `oobNewArgs`; otherwise the stored args are concatenated and `phcount` is
-the sum (:281-286); the keyword merge failure propagates (:309-312), and its success is
-`mergeKwC`. -/
+/-- `partial_new` for every merge hook, function, argument list and keyword list: an empty args
+tuple (`func = none`) raises `TypeError("type 'partial' takes at least one argument")` before
+anything else (:168-172); the three validation errors come in the C order (:174-204); a non-partial
+or a partial with an instance `__dict__` keeps `func` and stores `new_args` with
+`phcount = phcount(new_args)` (:280-283, :287-293); a partial without `__dict__` with
+`pto_phcount > 0` and nonempty new args runs the index loop (:247-279), giving its exact result and
+`phcount = pto_phcount_after_loop + phcount`; a read past `new_args` is `oobNewArgs`; otherwise the
+stored args are concatenated and `phcount` is the sum (:281-286); the keyword merge failure
+propagates (:309-312), and its success is `mergeKwC`; every successful result has `override =
+outer`, `placeholder = .ph` (:231) and `vectorcall = partialSetVectorcall vcBase fn` (:320). -/
 def PartialNewC35Body : Prop :=
-  ∀ (α : Type)
+  ∀ (α : Type) (vcBase : Nat → Bool)
     (merge : List (String × α) → List (String × α) → Py (List (String × α)))
-    (outer : Option Nat) (func : Fn α) (args : List (PArg α)) (kw : List (String × PArg α)),
-    (func.isCallable = false →
-      partialNewC35 merge outer func args kw = .error (.typeError "the first argument must be callable")) ∧
-    (func.isCallable = true → trailingPh args = true →
-      partialNewC35 merge outer func args kw = .error (.typeError trailingMsg)) ∧
-    (func.isCallable = true → trailingPh args = false → kwVals kw = none →
-      partialNewC35 merge outer func args kw = .error (.typeError kwPhMsg)) ∧
-    (∀ kw', func.isCallable = true → trailingPh args = false → kwVals kw = some kw' →
+    (outer : Option Nat) (func : Option (Fn α)) (args : List (PArg α)) (kw : List (String × PArg α)),
+    (func = none →
+      partialNewC35 vcBase merge outer func args kw =
+        .error (.typeError "type 'partial' takes at least one argument")) ∧
+    (∀ f, func = some f → f.isCallable = false →
+      partialNewC35 vcBase merge outer func args kw =
+        .error (.typeError "the first argument must be callable")) ∧
+    (∀ f, func = some f → f.isCallable = true → trailingPh args = true →
+      partialNewC35 vcBase merge outer func args kw = .error (.typeError trailingMsg)) ∧
+    (∀ f, func = some f → f.isCallable = true → trailingPh args = false → kwVals kw = none →
+      partialNewC35 vcBase merge outer func args kw = .error (.typeError kwPhMsg)) ∧
+    (∀ f kw', func = some f → f.isCallable = true → trailingPh args = false → kwVals kw = some kw' →
       let newPh := phCount args.dropLast
+      let mk (g : Fn α) (a : List (PArg α)) (k : List (String × α)) (ph : Int) : PObjC α :=
+        { fn := g, args := a, kw := k, phcount := ph, override := outer,
+          placeholder := .ph, vectorcall := partialSetVectorcall vcBase g }
       -- non-partial, or a partial with an instance __dict__
-      ((∀ o g pargs pkw pph, func ≠ .pobj o none g pargs pkw pph) →
-        partialNewC35 merge outer func args kw = .ok ⟨func, args, kw', (newPh : Int)⟩) ∧
+      ((∀ o g pargs pkw pph, f ≠ .pobj o none g pargs pkw pph) →
+        partialNewC35 vcBase merge outer func args kw = .ok (mk f args kw' (newPh : Int))) ∧
       -- a partial without __dict__, with pto_phcount > 0 and nonempty new args
-      (∀ o g pargs pkw pph, func = .pobj o none g pargs pkw pph →
+      (∀ o g pargs pkw pph, f = .pobj o none g pargs pkw pph →
         pph > 0 → args ≠ [] →
         let tot := pargs.length + (if pph < args.length then args.length - pph else 0)
         (cFlattenLoop pargs args tot 0 0 (pph : Int) [] = none →
-          partialNewC35 merge outer func args kw = .error oobNewArgs) ∧
+          partialNewC35 vcBase merge outer func args kw = .error oobNewArgs) ∧
         (∀ totArgs pph', cFlattenLoop pargs args tot 0 0 (pph : Int) [] = some (totArgs, pph') →
           (∀ k, mergeKwC merge pkw kw' = .ok k →
-            partialNewC35 merge outer func args kw =
-              .ok ⟨g, totArgs, k, pph' + (newPh : Int)⟩) ∧
+            partialNewC35 vcBase merge outer func args kw =
+              .ok (mk g totArgs k (pph' + (newPh : Int)))) ∧
           (∀ e, mergeKwC merge pkw kw' = .error e →
-            partialNewC35 merge outer func args kw = .error e))) ∧
+            partialNewC35 vcBase merge outer func args kw = .error e))) ∧
       -- a partial without __dict__ in the other branch: concat and sum the counts
-      (∀ o g pargs pkw pph, func = .pobj o none g pargs pkw pph →
+      (∀ o g pargs pkw pph, f = .pobj o none g pargs pkw pph →
         ¬ (pph > 0 ∧ args ≠ []) →
         (∀ k, mergeKwC merge pkw kw' = .ok k →
-          partialNewC35 merge outer func args kw =
-            .ok ⟨g, pargs ++ args, k, (pph : Int) + (newPh : Int)⟩) ∧
+          partialNewC35 vcBase merge outer func args kw =
+            .ok (mk g (pargs ++ args) k ((pph : Int) + (newPh : Int)))) ∧
         (∀ e, mergeKwC merge pkw kw' = .error e →
-          partialNewC35 merge outer func args kw = .error e)))
+          partialNewC35 vcBase merge outer func args kw = .error e)))
 
 theorem partialNewC35Body_proven : PartialNewC35Body := by
-  intro α merge outer func args kw
-  refine ⟨fun hc => ?_, fun hc ht => ?_, fun hc ht hk => ?_, fun kw' hc ht hk => ?_⟩
-  · simp [partialNewC35, validateNew, hc, bind, Except.bind]
-  · simp [partialNewC35, validateNew, hc, ht, bind, Except.bind]
-  · simp [partialNewC35, validateNew, hc, ht, hk, bind, Except.bind]
-  · refine ⟨?_, ?_, ?_⟩
+  intro α vcBase merge outer func args kw
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro hnone
+    simp [partialNewC35, hnone]
+  · intro f hf hc
+    subst hf
+    simp [partialNewC35, hc, validateNew, bind, Except.bind]
+  · intro f hf hc ht
+    subst hf
+    simp [partialNewC35, validateNew, hc, ht, bind, Except.bind]
+  · intro f hf hc ht hk
+    subst hf
+    simp [partialNewC35, validateNew, hc, ht, hk, bind, Except.bind]
+  · intro f kw' hf hc ht hk
+    subst hf
+    refine ⟨?_, ?_, ?_⟩
     · intro hne
-      cases func with
+      cases f with
       | pobj o' d' g' pargs' pkw' pph' =>
         cases d' with
         | none => exact absurd rfl (hne o' g' pargs' pkw' pph')
@@ -494,142 +584,195 @@ theorem partialCallC35Body_proven : PartialCallC35Body := by
 
 /-! ### `_functools_reduce_impl` -/
 
-/-- A run of `_functools_reduce_impl`: the result and the trace of args-tuple calls (tuple id,
-contents). -/
+/-- The hash cache and GC-tracked state of the reused args tuple (`Include/internal/pycore_tuple.h:51-57`):
+`_PyTuple_Recycle` resets the hash cache and tracks the tuple again. -/
+structure TupleMeta where
+  hashCached : Bool
+  tracked : Bool
+  deriving Repr, DecidableEq
+
+/-- `_PyTuple_Recycle(op)` (`Include/internal/pycore_tuple.h:51-57`): `_PyTuple_RESET_HASH_CACHE`
+and `_PyObject_GC_TRACK` when untracked. -/
+def tupleRecycle (m : TupleMeta) : TupleMeta :=
+  { hashCached := false, tracked := true }
+
+/-- `PyObject_GetIter(seq)` (Modules/_functoolsmodule.c:1097): the iterator state, or the
+exception with whether it is a `TypeError` (which C replaces at :1099-1101). -/
+inductive IterInit (σ : Type) where
+  | ok (s : σ)
+  | error (e : PyExc) (isType : Bool)
+
+/-- One `next(it)` call (`PyIter_Next`, :1118): an item, exhaustion, or an exception the
+iterator raised. -/
+inductive RawNext (σ α : Type) where
+  | item (x : α) (s : σ)
+  | stop (s : σ)
+  | raise (e : PyExc) (s : σ)
+
+/-- What `PyIter_Next` returns: `StopIteration` is cleared and becomes exhaustion, any other
+exception propagates. -/
+inductive PullRes (σ α : Type) where
+  | item (x : α) (s : σ)
+  | end (s : σ)
+  | error (e : PyExc) (s : σ)
+
+def pyIterNext {σ α : Type} : RawNext σ α → PullRes σ α
+  | .item x s => .item x s
+  | .stop s => .end s
+  | .raise .stopIteration s => .end s
+  | .raise e s => .error e s
+
+/-- A run of `_functools_reduce_impl`: the result, the trace of args-tuple calls (tuple id,
+contents), and the recycled tuple state after each successful call. -/
 structure ReduceRun (α : Type) where
   result : Py α
   trace : List (Nat × List α)
+  recycled : List (Nat × TupleMeta)
 
-/-- One iteration of the loop of `_functools_reduce_impl` (:1109-1148). `argsId` is the current
-args tuple's identity, `nextId` the next fresh one, `unique` whether the current tuple is
-uniquely referenced (:1112); `f` returns the call result and whether the tuple stays uniquely
-referenced after the call. -/
-def reduceCLoop35 {α : Type} (f : Nat → α → α → Py (α × Bool)) :
-    Option α → List α → Option PyExc → Nat → Nat → Bool → List (Nat × List α) → ReduceRun α
-  | res, [], none, _, _, _, trace => ⟨match res with | none => .error emptyReduce | some v => .ok v, trace⟩
-  | _, [], some e, _, _, _, trace => ⟨.error e, trace⟩
-  | res, x :: xs, e, argsId, nextId, unique, trace =>
-    let (argsId', nextId', unique') :=
-      if unique then (argsId, nextId, true) else (nextId, nextId + 1, true)
-    match res with
-    | none => reduceCLoop35 f (some x) xs e argsId' nextId' unique' trace
-    | some v =>
-      let trace := trace ++ [(argsId', [v, x])]
-      match f argsId' v x with
-      | .error err => ⟨.error err, trace⟩
-      | .ok (r, u) => reduceCLoop35 f (some r) xs e argsId' nextId' u trace
+/-- One iteration of the loop of `_functools_reduce_impl` (:1109-1148), interleaving the
+fallible `PyIter_Next` pull with the callback: `argsId` is the current args tuple's identity,
+`nextId` the next fresh one, `unique` whether the current tuple is uniquely referenced (:1112);
+`tm` is its hash-cache/GC state. `pull` is `next(it)` on the iterator state; `f` is
+`PyObject_Call(func, args, NULL)` with the tuple id, `(result, item)`, the iterator state after
+the pull, and the args tuple metadata; it returns the call outcome, whether the tuple is still
+uniquely referenced, the iterator state after the call (which the next pull sees), and the tuple
+metadata after the call (which `_PyTuple_Recycle` then resets). -/
+def reduceCLoopPull {σ α : Type}
+    (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
+    (pull : σ → RawNext σ α) :
+    Nat → Option α → σ → TupleMeta → Nat → Nat → Bool → List (Nat × List α) →
+    List (Nat × TupleMeta) → ReduceRun α
+  | 0, _, _, _, _, _, _, trace, recycled => ⟨.error .modelFuel, trace, recycled⟩
+  | fuel + 1, res, s, tm, argsId, nextId, unique, trace, recycled =>
+    let (argsId', nextId', tm1) :=
+      if unique then (argsId, nextId, tm) else (nextId, nextId + 1, ⟨false, true⟩)
+    match pyIterNext (pull s) with
+    | .item x s' =>
+      match res with
+      | none => reduceCLoopPull f pull fuel (some x) s' tm1 argsId' nextId' true trace recycled
+      | some v =>
+        let trace := trace ++ [(argsId', [v, x])]
+        match f argsId' v x s' tm1 with
+        | (.error e, s'', _) => ⟨.error e, trace, recycled⟩
+        | (.ok (r, u), s'', tmAfter) =>
+          let tm2 := tupleRecycle tmAfter
+          reduceCLoopPull f pull fuel (some r) s'' tm2 argsId' nextId' u trace
+            (recycled ++ [(argsId', tm2)])
+    | .end s' =>
+      ⟨match res with | none => .error emptyReduce | some v => .ok v, trace, recycled⟩
+    | .error e s' => ⟨.error e, trace, recycled⟩
 
-/-- `_functools_reduce_impl` (Modules/_functoolsmodule.c:1088-1155): `result` starts as the
-initial value when one was given (:1094-1095), so an explicitly passed `_initial_missing` is an
-ordinary value; `PyObject_GetIter` failures with a TypeError are replaced by
-"reduce() arg 2 must support iteration" (:1096-1101); the args tuple is recycled only while
-uniquely referenced (:1112-1116) and re-tracked after a call (:1136-1138). -/
-def reduceC35 {α : Type} (f : Nat → α → α → Py (α × Bool)) (seq : Source α)
-    (initial : Option α) : ReduceRun α :=
-  match seq with
-  | .notIterable => ⟨.error (.typeError "reduce() arg 2 must support iteration"), []⟩
-  | .iterRaises e isType =>
-    ⟨.error (if isType then .typeError "reduce() arg 2 must support iteration" else e), []⟩
-  | .iter items err => reduceCLoop35 f initial items err 0 1 true []
+/-- `_functools_reduce_impl` (Modules/_functoolsmodule.c:1088-1155): `PyObject_GetIter` (:1097)
+maps a TypeError to "reduce() arg 2 must support iteration" (:1099-1103) and passes other
+exceptions through; `result` starts as the initial value when given (:1094-1095); each pass pulls
+`PyIter_Next(it)` (:1118) and, with a result already, calls `PyObject_Call(func, args, NULL)`
+(:1132) with the args tuple recycled only while uniquely referenced (:1112-1116) and reset/tracked
+again by `_PyTuple_Recycle(args)` (:1137). `fuel` bounds the iterations (the model error on
+exhaustion is not a Python outcome). -/
+def reduceC35 {σ α : Type}
+    (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
+    (getIter : IterInit σ) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α) :
+    ReduceRun α :=
+  match getIter with
+  | .error e isType =>
+    ⟨.error (if isType then .typeError "reduce() arg 2 must support iteration" else e), [], []⟩
+  | .ok s0 => reduceCLoopPull f pull fuel initial s0 ⟨false, true⟩ 0 1 true [] []
 
-theorem reduceCLoop35_pure {α : Type} (g : α → α → Py α) :
-    ∀ (res : Option α) (xs : List α) (err : Option PyExc) (trace : List (Nat × List α)),
-      (reduceCLoop35 (fun _ a b => (g a b).map (fun r => (r, true))) res xs err 0 1 true trace).result =
-        reduceCLoop g res xs err
-  | res, [], err, trace => by
-    cases res <;> cases err <;> rfl
-  | none, x :: xs, err, trace => by
-    simp only [reduceCLoop35, reduceCLoop]
-    exact reduceCLoop35_pure g (some x) xs err trace
-  | some v, x :: xs, err, trace => by
-    cases h : g v x with
-    | error e =>
-      simp [reduceCLoop35, reduceCLoop, h, Except.map, bind, Except.bind, pure, Except.pure]
-    | ok r =>
-      simp [reduceCLoop35, reduceCLoop, h, Except.map, bind, Except.bind, pure, Except.pure]
-      exact reduceCLoop35_pure g (some r) xs err _
-
-theorem reduceCLoop35_pure_trace_gen {α : Type} (g : α → α → Py α) :
-    ∀ (res : Option α) (xs : List α) (err : Option PyExc) (trace : List (Nat × List α)) (p),
-      p ∈ (reduceCLoop35 (fun _ a b => (g a b).map (fun r => (r, true))) res xs err 0 1 true trace).trace →
-      p ∈ trace ∨ p.1 = 0
-  | res, [], err, trace, p => by
-    intro hp
-    left
-    cases res <;> cases err <;> simpa [reduceCLoop35] using hp
-  | none, x :: xs, err, trace, p => by
-    intro hp
-    exact reduceCLoop35_pure_trace_gen g (some x) xs err trace p (by simpa [reduceCLoop35] using hp)
-  | some v, x :: xs, err, trace, p => by
-    intro hp
-    cases h : g v x with
-    | error e =>
-      simp [reduceCLoop35, h, Except.map, bind, Except.bind, pure, Except.pure] at hp
-      rcases hp with hp | hp
-      · exact Or.inl hp
-      · right; rw [hp]
-    | ok r =>
-      simp [reduceCLoop35, h, Except.map, bind, Except.bind, pure, Except.pure] at hp
-      rcases reduceCLoop35_pure_trace_gen g (some r) xs err (trace ++ [(0, [v, x])]) p hp with hp | hp
-      · rcases List.mem_append.1 hp with hp | hp
-        · exact Or.inl hp
-        · right; simp only [List.mem_singleton] at hp; rw [hp]
-      · exact Or.inr hp
-
-/-- `_functools_reduce_impl` for every iterable, function and initial value: a TypeError from
-`PyObject_GetIter` becomes the fixed message; any other `__iter__` exception propagates; an empty
-iterable with `initial = none` raises `TypeError('reduce() of empty iterable with no initial value')`,
-while an explicit initial (including the sentinel `_initial_missing`) is returned as is; a
-nonempty iterable folds left to right; every call of `f` is recorded with the args tuple contents
-`[result_so_far, item]` and its tuple id; a call returning `unique = false` makes the next call use
-a fresh tuple id (`nextId`), and one returning true recycles the same id; an exception from `f`
-stops the fold with that exception. -/
+/-- `_functools_reduce_impl` for every iterator, callback and initial value: a TypeError from
+`PyObject_GetIter` becomes the fixed message, another `__iter__` exception propagates; a
+`StopIteration` raised by `next` is cleared by `PyIter_Next` and ends the iteration (so the result
+is the initial value or `TypeError('reduce() of empty iterable with no initial value')`), another
+`next` exception propagates; an empty iterator returns the initial value or that TypeError; the
+first item with no initial becomes the result without a call, otherwise each item is passed to
+`f` with the state after its pull (a callback that mutates the iterator is seen by the next pull)
+and the args tuple contents `[result_so_far, item]`; a callback exception stops the fold with that
+exception and no recycle; after a successful call `_PyTuple_Recycle` resets the hash cache and
+tracks the tuple again; a call returning `unique = false` makes the next call use a fresh tuple id
+and fresh metadata. -/
 def ReduceC35Body : Prop :=
-  ∀ (α : Type) (f : Nat → α → α → Py (α × Bool)) (xs : List α) (err : Option PyExc)
-    (initial : Option α) (e : PyExc),
-    (reduceC35 f .notIterable initial).result = .error (.typeError "reduce() arg 2 must support iteration") ∧
-    (reduceC35 f .notIterable initial).trace = [] ∧
-    (reduceC35 f (.iterRaises e true) initial).result = .error (.typeError "reduce() arg 2 must support iteration") ∧
-    (reduceC35 f (.iterRaises e false) initial).result = .error e ∧
-    (reduceC35 f (.iter [] (some e)) initial).result = .error e ∧
-    (reduceC35 f (.iter [] none) none).result = .error emptyReduce ∧
-    (∀ v, (reduceC35 f (.iter [] none) (some v)).result = .ok v) ∧
-    (reduceC35 f (.iter [] none) none).trace = [] ∧
-    (∀ x xs', (reduceC35 f (.iter (x :: xs') err) initial).result =
-        (reduceCLoop35 f initial (x :: xs') err 0 1 true []).result) ∧
-    (∀ x xs', (reduceC35 f (.iter (x :: xs') err) initial).trace =
-        (reduceCLoop35 f initial (x :: xs') err 0 1 true []).trace) ∧
-    (∀ (g : α → α → Py α) (res : Option α) (xs' : List α) (err' : Option PyExc),
-      (reduceC35 (fun _ a b => (g a b).map (fun r => (r, true))) (.iter xs' err') res).result =
-        reduceCLoop g res xs' err') ∧
-    (∀ (g : α → α → Py α) (res : Option α) (xs' : List α) (err' : Option PyExc),
-      ∀ p ∈ (reduceC35 (fun _ a b => (g a b).map (fun r => (r, true))) (.iter xs' err') res).trace,
-        p.1 = 0) ∧
-    (∀ (a b c r s : α), f 0 a b = .ok (r, false) → f 1 r c = .ok (s, true) →
-      (reduceC35 f (.iter [b, c] none) (some a)).trace.map Prod.fst = [0, 1]) ∧
-    (∀ (a b c r s : α), f 0 a b = .ok (r, true) → f 0 r c = .ok (s, true) →
-      (reduceC35 f (.iter [b, c] none) (some a)).trace.map Prod.fst = [0, 0])
+  (∀ (σ α : Type)
+    (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
+    (e : PyExc) (isType : Bool) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
+    (reduceC35 f (.error e isType) pull fuel initial).result =
+      .error (if isType then .typeError "reduce() arg 2 must support iteration" else e) ∧
+    (reduceC35 f (.error e isType) pull fuel initial).trace = [] ∧
+    (reduceC35 f (.error e isType) pull fuel initial).recycled = []) ∧
+  (∀ (σ α : Type)
+    (f : Nat → α → α → σ → TupleMeta → Py (α × Bool) × σ × TupleMeta)
+    (s0 : σ) (pull : σ → RawNext σ α) (fuel : Nat) (initial : Option α),
+    let run := reduceC35 f (.ok s0) pull (fuel + 3) initial
+    (∀ s1, pull s0 = .stop s1 →
+      run.result = (match initial with | none => .error emptyReduce | some v => .ok v) ∧
+      run.trace = [] ∧ run.recycled = []) ∧
+    (∀ s1, pull s0 = .raise .stopIteration s1 →
+      run.result = (match initial with | none => .error emptyReduce | some v => .ok v) ∧
+      run.trace = [] ∧ run.recycled = []) ∧
+    (∀ e s1, e ≠ .stopIteration → pull s0 = .raise e s1 →
+      run.result = .error e ∧ run.trace = [] ∧ run.recycled = []) ∧
+    (∀ s1 x s2 y r u s3 tm s3', initial = none → pull s0 = .item x s1 → pull s1 = .item y s2 →
+      f 0 x y s2 ⟨false, true⟩ = (.ok (r, u), s3, tm) → pull s3 = .stop s3' →
+      run.result = .ok r ∧ run.trace = [(0, [x, y])] ∧ run.recycled = [(0, tupleRecycle tm)] ∧
+      (tupleRecycle tm).hashCached = false ∧ (tupleRecycle tm).tracked = true) ∧
+    (∀ v s1 x r u s2 tm s2', initial = some v → pull s0 = .item x s1 →
+      f 0 v x s1 ⟨false, true⟩ = (.ok (r, u), s2, tm) → pull s2 = .stop s2' →
+      run.result = .ok r ∧ run.trace = [(0, [v, x])] ∧ run.recycled = [(0, tupleRecycle tm)] ∧
+      (tupleRecycle tm).hashCached = false ∧ (tupleRecycle tm).tracked = true) ∧
+    (∀ v s1 x err s2 tm, initial = some v → pull s0 = .item x s1 →
+      f 0 v x s1 ⟨false, true⟩ = (.error err, s2, tm) →
+      run.result = .error err ∧ run.trace = [(0, [v, x])] ∧ run.recycled = []) ∧
+    (∀ v s1 x r s2 tm s3 y r2 u2 s4 tm2 s4',
+      initial = some v → pull s0 = .item x s1 →
+      f 0 v x s1 ⟨false, true⟩ = (.ok (r, false), s2, tm) →
+      pull s2 = .item y s3 →
+      f 1 r y s3 ⟨false, true⟩ = (.ok (r2, u2), s4, tm2) → pull s4 = .stop s4' →
+      run.trace.map Prod.fst = [0, 1] ∧ run.recycled.map Prod.fst = [0, 1]) ∧
+    (∀ v s1 x r s2 tm s3 y r2 u2 s4 tm2 s4',
+      initial = some v → pull s0 = .item x s1 →
+      f 0 v x s1 ⟨false, true⟩ = (.ok (r, true), s2, tm) →
+      pull s2 = .item y s3 →
+      f 0 r y s3 ⟨false, true⟩ = (.ok (r2, u2), s4, tm2) → pull s4 = .stop s4' →
+      run.trace.map Prod.fst = [0, 0] ∧ run.recycled.map Prod.fst = [0, 0]))
 
 theorem reduceC35Body_proven : ReduceC35Body := by
-  intro α f xs err initial e
-  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · cases e <;> rfl
-  · rfl
-  · intro v; rfl
-  · intro x xs'; rfl
-  · intro x xs'; rfl
-  · intro g res xs' err'
-    simpa [reduceC35] using reduceCLoop35_pure g res xs' err' []
-  · intro g res xs' err' p hp
-    have hp' : p ∈ (reduceCLoop35 (fun _ a b => (g a b).map (fun r => (r, true)))
-        res xs' err' 0 1 true []).trace := by simpa [reduceC35] using hp
-    rcases reduceCLoop35_pure_trace_gen g res xs' err' [] p hp' with h | h
-    · simp at h
-    · exact h
-  · intro a b c r s h1 h2
-    simp [reduceC35, reduceCLoop35, h1, h2]
-  · intro a b c r s h1 h2
-    simp [reduceC35, reduceCLoop35, h1, h2]
+  refine ⟨?_, ?_⟩
+  · intro σ α f e isType pull fuel initial
+    unfold reduceC35
+    cases isType <;> simp
+  · intro σ α f s0 pull fuel initial
+    unfold reduceC35
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro s1 h; simp [reduceCLoopPull, pyIterNext, h]
+    · intro s1 h; simp [reduceCLoopPull, pyIterNext, h]
+    · intro e s1 hne h
+      have hpy : pyIterNext (pull s0) = .error e s1 := by simp [pyIterNext, h, hne]
+      simp [reduceCLoopPull, hpy]
+    · intro s1 x s2 y r u s3 tm s3' hinit h1 h2 hf h3
+      subst hinit
+      have hpy1 : pyIterNext (pull s0) = .item x s1 := by simp [pyIterNext, h1]
+      have hpy2 : pyIterNext (pull s1) = .item y s2 := by simp [pyIterNext, h2]
+      have hpy3 : pyIterNext (pull s3) = .end s3' := by simp [pyIterNext, h3]
+      simp [reduceCLoopPull, hpy1, hpy2, hf, hpy3, tupleRecycle]
+    · intro v s1 x r u s2 tm s2' hv h1 hf h3
+      subst hv
+      have hpy1 : pyIterNext (pull s0) = .item x s1 := by simp [pyIterNext, h1]
+      have hpy3 : pyIterNext (pull s2) = .end s2' := by simp [pyIterNext, h3]
+      simp [reduceCLoopPull, hpy1, hf, hpy3, tupleRecycle]
+    · intro v s1 x err s2 tm hv h1 hf
+      subst hv
+      have hpy1 : pyIterNext (pull s0) = .item x s1 := by simp [pyIterNext, h1]
+      simp [reduceCLoopPull, hpy1, hf]
+    · intro v s1 x r s2 tm s3 y r2 u2 s4 tm2 s4' hv h1 hf h2 hf2 h4
+      subst hv
+      have hpy1 : pyIterNext (pull s0) = .item x s1 := by simp [pyIterNext, h1]
+      have hpy2 : pyIterNext (pull s2) = .item y s3 := by simp [pyIterNext, h2]
+      have hpy4 : pyIterNext (pull s4) = .end s4' := by simp [pyIterNext, h4]
+      simp [reduceCLoopPull, hpy1, hpy2, hf, hf2, hpy4, tupleRecycle]
+    · intro v s1 x r s2 tm s3 y r2 u2 s4 tm2 s4' hv h1 hf h2 hf2 h4
+      subst hv
+      have hpy1 : pyIterNext (pull s0) = .item x s1 := by simp [pyIterNext, h1]
+      have hpy2 : pyIterNext (pull s2) = .item y s3 := by simp [pyIterNext, h2]
+      have hpy4 : pyIterNext (pull s4) = .end s4' := by simp [pyIterNext, h4]
+      simp [reduceCLoopPull, hpy1, hpy2, hf, hf2, hpy4, tupleRecycle]
 
 /-! ### `lru_cache_new` -/
 
@@ -792,42 +935,62 @@ def wrapperKindOf : LruMode → WrapperKind
   | .infinite => .infinite
   | .bounded _ => .bounded
 
-/-- `lru_cache_call` (Modules/_functoolsmodule.c:1745-1751): dispatch on `self->wrapper` to the
-uncached, infinite or bounded wrapper, returning its result and the state it leaves. -/
-def lruCacheCallC {K V : Type} (kind : WrapperKind)
-    (bounded : Nat → K → CLru K V → Py V × CLru K V)
-    (infinite : Nat → K → CLru K V → Py V × CLru K V)
-    (uncached : K → Nat → Py V × Nat)
+/-- The wrapper object `lru_cache_call` receives: the `wrapper` pointer `lru_cache_new` stored
+(:1680), the bounded configuration, the wrapped function and its faults. -/
+structure LruSelfC (K V : Type) where
+  wrapper : WrapperKind
+  cfg : Cfg K V
+  f : K → Nat → Prog K V
+  F : Faults K
+
+/-- `lru_cache_call` (Modules/_functoolsmodule.c:1745-1751): `result = self->wrapper(self, args,
+kwds)`, dispatching on the object's `wrapper` field to the uncached, infinite or bounded wrapper
+called with `self`'s configuration, function and faults, returning its result and the state it
+leaves. -/
+def lruCacheCallC {K V : Type} [DecidableEq K] (self : LruSelfC K V)
     (fuel : Nat) (key : K) (s : CLru K V) (misses : Nat) : Py V × CLru K V × Nat :=
-  match kind with
+  match self.wrapper with
   | .bounded =>
-    let r := bounded fuel key s
+    let r := callC self.cfg fuel key s
     (r.1, r.2, misses)
   | .infinite =>
-    let r := infinite fuel key s
+    let r := callInf self.f self.F fuel key s
     (r.1, r.2, misses)
   | .uncached =>
-    let r := uncached key misses
+    let r := callNone self.f fuel key misses
     (r.1, s, r.2)
 
-/-- `lru_cache_call` for every wrapper mode and configuration: the bounded mode runs
-`bounded_lru_cache_wrapper`'s model (`callC`), the infinite mode `callInf`, the uncached mode
-`callNone`, and the mode chosen by `lru_cache_new` selects the matching wrapper. -/
+/-- `lru_cache_call` for every wrapper built by `lru_cache_new`: the wrapper field stored by
+`lru_cache_new` is the one `wrapperKindOf` names for its mode (`None` -> infinite, index 0 ->
+uncached, positive -> bounded), and the call runs exactly that wrapper on the object: the uncached
+wrapper runs the function with the miss count and leaves the cache and hits untouched, the
+infinite wrapper runs `callInf` and leaves misses untouched, the bounded wrapper runs `callC` and
+leaves misses untouched; the result and state are the chosen wrapper's. -/
 def LruCacheCallBody : Prop :=
-  ∀ (K V : Type) [Inhabited V] [DecidableEq K] (cfg : Cfg K V) (f : K → Nat → Prog K V) (F : Faults K)
-    (fuel : Nat) (key : K) (s : CLru K V) (misses : Nat) (mode : LruMode),
-    lruCacheCallC (wrapperKindOf mode) (callC cfg) (callInf f F) (callNone f fuel) fuel key s misses =
-      (match wrapperKindOf mode with
-       | .bounded => let r := callC cfg fuel key s; (r.1, r.2, misses)
-       | .infinite => let r := callInf f F fuel key s; (r.1, r.2, misses)
-       | .uncached => let r := callNone f fuel key misses; (r.1, s, r.2)) ∧
-    ((∀ n, wrapperKindOf (.bounded n) = .bounded) ∧ wrapperKindOf .infinite = .infinite ∧
-      wrapperKindOf .uncached = .uncached)
+  ∀ (K V : Type) [Inhabited V] [DecidableEq K] (typedTest : Py Bool) (funcCallable : Bool)
+    (maxArg : MaxArgC) (new : LruNewC) (cfg : Cfg K V) (f : K → Nat → Prog K V) (F : Faults K)
+    (fuel : Nat) (key : K) (s : CLru K V) (misses : Nat),
+    lruCacheNewC typedTest funcCallable maxArg = .ok new →
+    let self : LruSelfC K V := { wrapper := wrapperKindOf new.mode, cfg := cfg, f := f, F := F }
+    self.wrapper = wrapperKindOf new.mode ∧
+    (new.mode = .uncached →
+      lruCacheCallC self fuel key s misses =
+        ((callNone f fuel key misses).1, s, (callNone f fuel key misses).2)) ∧
+    (new.mode = .infinite →
+      lruCacheCallC self fuel key s misses =
+        ((callInf f F fuel key s).1, (callInf f F fuel key s).2, misses)) ∧
+    (∀ n, new.mode = .bounded n →
+      lruCacheCallC self fuel key s misses =
+        ((callC cfg fuel key s).1, (callC cfg fuel key s).2, misses)) ∧
+    (wrapperKindOf .uncached = .uncached ∧ wrapperKindOf .infinite = .infinite ∧
+      ∀ n, wrapperKindOf (.bounded n) = .bounded)
 
 theorem lruCacheCallBody_proven : LruCacheCallBody := by
-  intro K V _ _ cfg f F fuel key s misses mode
-  refine ⟨?_, ⟨fun n => rfl, rfl, rfl⟩⟩
-  cases mode <;> rfl
+  intro K V _ _ typedTest funcCallable maxArg new cfg f F fuel key s misses hnew
+  refine ⟨rfl, ?_, ?_, ?_, rfl, rfl, fun n => rfl⟩
+  · intro hm; rw [hm]; simp [lruCacheCallC, wrapperKindOf]
+  · intro hm; rw [hm]; simp [lruCacheCallC, wrapperKindOf]
+  · intro n hm; rw [hm]; simp [lruCacheCallC, wrapperKindOf]
 
 /-! ### `cache_info` -/
 
@@ -882,20 +1045,32 @@ def lruReduceAttrs {α : Type} (attrs : List (String × α)) : Py α :=
   | none => .error (.named "AttributeError" "'functools._lru_cache_wrapper' object has no attribute '__qualname__'")
 
 /-- `lru_cache_reduce` for every attribute lookup and wrapper: the result is the lookup's outcome,
-the same object or exception; for an attribute list the `__qualname__` value is returned when
-present and its absence raises AttributeError. -/
+the same object or exception; for any attribute list the `__qualname__` value is returned when
+present and its absence raises `AttributeError("'functools._lru_cache_wrapper' object has no
+attribute '__qualname__'")`. -/
 def LruReduceBody : Prop :=
   ∀ (α β : Type) (self : α) (getAttr : α → String → Py β) (e : PyExc),
     (getAttr self "__qualname__" = .error e → lruReduceAttr getAttr self = .error e) ∧
     (∀ v, getAttr self "__qualname__" = .ok v → lruReduceAttr getAttr self = .ok v) ∧
-    ∀ (attrs : List (String × α)) (v : α),
-      (("__qualname__", v) :: attrs).lookup "__qualname__" = some v →
-      lruReduceAttrs (("__qualname__", v) :: attrs) = .ok v
+    ∀ (attrs : List (String × α)),
+      (∀ v, attrs.lookup "__qualname__" = some v → lruReduceAttrs attrs = .ok v) ∧
+      (attrs.lookup "__qualname__" = none →
+        lruReduceAttrs attrs =
+          .error (.named "AttributeError"
+            "'functools._lru_cache_wrapper' object has no attribute '__qualname__'"))
 
 theorem lruReduceBody_proven : LruReduceBody := by
   intro α β self getAttr e
-  refine ⟨fun h => by simp [lruReduceAttr, h], fun v h => by simp [lruReduceAttr, h], fun attrs v _ => ?_⟩
-  simp [lruReduceAttrs]
+  refine ⟨fun h => by simp [lruReduceAttr, h], fun v h => by simp [lruReduceAttr, h], fun attrs => ?_⟩
+  cases h : attrs.lookup "__qualname__" with
+  | none =>
+    constructor
+    · intro v hv; simp at hv
+    · intro _; simp [lruReduceAttrs, h]
+  | some v =>
+    constructor
+    · intro w hw; simp at hw; subst hw; simp [lruReduceAttrs, h]
+    · intro hn; simp at hn
 
 /-- `lru_cache_copy` and `lru_cache_deepcopy` (Modules/_functoolsmodule.c:1821-1830):
 `Py_NewRef(self)` returns the very same wrapper object, whatever its mode and cache state; it

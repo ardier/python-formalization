@@ -891,7 +891,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     let merge : List (String × Int) → List (String × Int) → Py (List (String × Int)) :=
       if mergeMode == "err" then fun _ _ => .error (.valueError "eq")
       else fun a b => .ok (mergeKw a b)
-    let r := partialNewC35 merge none func args kw
+    let nofunc := (j.getObjValAs? Bool "nofunc").toOption.getD false
+    let r := partialNewC35 (fun _ => false) merge none (if nofunc then none else some func) args kw
     let fnTag : Fn Int → String := fun f => match f with | .pobj _ _ _ _ _ _ => "partial" | _ => "base"
     let callJ : PObjC Int → Json := fun o =>
       encPy calledJ (partialCallC35 (-1) (fun o' _ k => .ok (o', mergeKw o'.kw k))
@@ -919,7 +920,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let kw ← parseKwV (← field j "kw")
     let supports := fnKind == "func"
     let func : Fn Int := .base 0
-    let r := dispatchVSlot (partialSetVectorcall supports) (-1) true func [.val 7] [] 0 args kw
+    let r := dispatchVSlot (partialSetVectorcall (fun _ => supports) func) (-1) true func [.val 7] [] 0 args kw
     pure (encPy calledJ r)
   | "rows_keyobject_call" =>
     let pos ← getIntList j "pos"
@@ -956,12 +957,18 @@ def run (fn : String) (j : Json) : Except String Json := do
     let bad ← getOptInt j "bad"
     let keepF : Int → Int → Bool := fun a b => match cond with
       | "always" => true | "even" => (a + b) % 2 == 0 | "gt" => a > b | _ => false
-    let f : Nat → Int → Int → Py (Int × Bool) := fun _ a b =>
-      if some b == bad then .error (.valueError "f")
+    let f : Nat → Int → Int → (List Int × Option PyExc) → TupleMeta →
+        Py (Int × Bool) × (List Int × Option PyExc) × TupleMeta := fun _ a b st tm =>
+      if some b == bad then (.error (.valueError "f"), st, tm)
       else
         let r := if kind == "add" then a + b else a - b
-        .ok (r, !keepF a b)
-    let run := reduceC35 f (.iter xs err) initial
+        (.ok (r, !keepF a b), st, tm)
+    let pull : (List Int × Option PyExc) → RawNext (List Int × Option PyExc) Int := fun st =>
+      match st with
+      | ([], none) => .stop st
+      | ([], some e) => .raise e st
+      | (x :: rest, e) => .item x (rest, e)
+    let run := reduceC35 f (.ok (xs, err)) pull 60 initial
     let resJ : Py Int → Json := encPy (fun v => if v == -999 then toJson "SENT" else toJson v)
     let trace := run.trace.map Prod.snd
     let stored := trace.filter (fun args => match args with
@@ -1038,22 +1045,20 @@ def run (fn : String) (j : Json) : Except String Json := do
     let raiseF ← getBool j "raise"
     let f : Int → Nat → Prog Int Int := fun k _ =>
       if raiseF then .raise (.valueError "f") else .ret k
+    let maxArg : MaxArgC := match mOpt with
+      | none => .none
+      | some m => .index "int" (.ok m)
+    let new := match lruCacheNewC (.ok false) true maxArg with
+      | .ok n => n
+      | .error _ => ⟨false, .infinite, -1⟩
+    let cfg : Cfg Int Int := ⟨new.maxsize.toNat, f, noFaults Int, -1⟩
+    let self : LruSelfC Int Int := { wrapper := wrapperKindOf new.mode, cfg := cfg, f := f, F := noFaults Int }
+    let r := lruCacheCallC self 20 key emptyC 0
     let out : Py Int × Nat × Nat × Int × Nat :=
-      match mOpt with
-      | none =>
-        let r := lruCacheCallC .infinite (fun _ _ _ => (.error .modelFuel, emptyC))
-          (callInf f (noFaults Int)) (fun _ _ => (.error .modelFuel, 0)) 20 key emptyC 0
-        (r.1, r.2.1.hits, r.2.1.misses, -1, r.2.1.cache.length)
-      | some m =>
-        if m ≤ 0 then
-          let r := lruCacheCallC .uncached (fun _ _ _ => (.error .modelFuel, emptyC))
-            (fun _ _ _ => (.error .modelFuel, emptyC)) (callNone f 20) 20 key emptyC 0
-          (r.1, 0, r.2.2, 0, 0)
-        else
-          let cfg : Cfg Int Int := ⟨m.toNat, f, noFaults Int, -1⟩
-          let r := lruCacheCallC .bounded (callC cfg) (fun _ _ _ => (.error .modelFuel, emptyC))
-            (fun _ _ => (.error .modelFuel, 0)) 20 key emptyC 0
-          (r.1, r.2.1.hits, r.2.1.misses, m, r.2.1.cache.length)
+      match new.mode with
+      | .infinite => (r.1, r.2.1.hits, r.2.1.misses, -1, r.2.1.cache.length)
+      | .uncached => (r.1, 0, r.2.2, 0, 0)
+      | .bounded _ => (r.1, r.2.1.hits, r.2.1.misses, new.maxsize, r.2.1.cache.length)
     pure (okJ (toJson [encPy toJson out.1, toJson out.2.1, toJson out.2.2.1,
       toJson out.2.2.2.1, toJson out.2.2.2.2]))
   | "rows_lru_dealloc" =>
