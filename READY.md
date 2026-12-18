@@ -39,3 +39,18 @@ Investigating that path found a real 3.15.2 defect:
 - Difftest: `difftest/dictset_diff.py` needs `_testcapi`/`_testinternalcapi`, which the uv
   CPython 3.15.2 on swsec01 does not ship, so it could not be run here; no model function was
   changed in this branch (only the entry/refutation and bug record).
+
+## Round 5 mirror-review fix (claude-r5)
+
+`store_instance_attr_lock_held` was NOT FAITHFUL on the deletion `AttributeError` text:
+`noAttrError` used `P.reprStr` (`repr(key)`, which includes quotes and escaping) instead of `'%U'`
+(the raw name text between literal quotes). Added `KeyOps.rawStr : K → String` (defaulting to
+`reprStr`; `DObj.rawStr` extracts the raw text for exact-str objects) and `noAttrError` now emits
+`"'<tp_name %.100s>' object has no attribute '<raw name>'"`, e.g. `delattr(C(), "it's")` gives
+`'C' object has no attribute 'it's'` (checked on CPython 3.15.2). Citations fixed: the
+`Inst.withValues` asserts are at `dictobject.c:7474, :7482` (not :7477/:7483), and the deletion
+`STORE_USED` at :7483 stays.
+
+Evidence: lake build 4724 jobs; Audit 6081 properties: 5272 proven, 712 refuted, 97 open, 0
+failing; check_coverage rc 0. (dictset_diff.py needs `_testcapi`, absent from the uv 3.15.2 build,
+so no difftest run; no model function changed apart from the error text.)

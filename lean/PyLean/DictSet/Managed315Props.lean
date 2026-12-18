@@ -1219,7 +1219,7 @@ on valid inline values with well-formed shared keys and at least
 the keys hold the name or have room for it: `setattr` succeeds and the inline values stay valid and
 then answer the value for that name (`_PyObject_TryGetInstanceAttribute`); and `delattr` of a name
 with no value (no slot filled under an equal key, and slots past the shared entries empty) raises
-`AttributeError("'<type>' object has no attribute '<name>'")` and changes no slot. And, when an
+`AttributeError("'<type>' object has no attribute '<name>'")` with `<name>` the raw `%U` text and changes no slot. And, when an
 attached dict is the one on the inline values (the assert at :7403), the name has one slot `j` in the
 keys, and a store that does not fail writes exactly that slot (every other slot unchanged, the value
 read back): a value into an empty slot is appended to the insertion order

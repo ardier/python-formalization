@@ -164,6 +164,10 @@ def reprStr : DObj → String
 def typeName : DObj → String
   | .atom a => a.tname
   | .tuple _ _ => "tuple"
+/-- The raw text of an exact-str object (the content between the quotes of its `repr`). -/
+def rawStr : DObj → String
+  | .atom a => if a.isStrLike then ((a.rep.drop 1).dropEnd 1).copy else a.rep
+  | x => x.reprStr
 /-- `PySet_Check(key) ? frozenset_hash_impl(key)`. -/
 def setHash : DObj → Option Int
   | .atom a => a.fs
@@ -190,7 +194,8 @@ def evilAnswer (a b : DObj) : Py Bool :=
 
 def dKeyOps : KeyOps DObj :=
   { hash := DObj.hash, isStr := DObj.isStr, isStrLike := DObj.isStrLike, strEq := DObj.strEq
-    reprStr := DObj.reprStr, repr := fun k => .ok k.reprStr, typeName := DObj.typeName }
+    reprStr := DObj.reprStr, repr := fun k => .ok k.reprStr, typeName := DObj.typeName
+    rawStr := DObj.rawStr }
 
 abbrev DD := PyDict DObj DObj
 abbrev DS := SetObj DObj

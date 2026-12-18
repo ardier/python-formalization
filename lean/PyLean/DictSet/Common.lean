@@ -96,6 +96,10 @@ structure KeyOps (K : Type) where
   repr : K → Py String
   /-- `%T`. -/
   typeName : K → String
+  /-- The unicode text of an exact-str name, what `%U` prints in an AttributeError message
+  (the raw characters between literal quotes, not `repr`). Defaults to `reprStr` for key types
+  whose names never reach `%U`. -/
+  rawStr : K → String := reprStr
 
 /-- `PyObject_RichCompareBool(a, b, Py_EQ)` in state `σ`. It has the identity
 shortcut built in and may raise or mutate the state. -/

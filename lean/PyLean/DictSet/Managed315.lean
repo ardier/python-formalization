@@ -242,7 +242,7 @@ def usedAfter (old value : Option V) (used : Nat) : Nat :=
     | some _ => used
 
 /-- The instance with inline array `v2`, which an attached dict on a split table (the inline dict,
-`dict->ma_values == values`, asserted at :7477, :7483) shares, its `ma_used` updated by `du`. -/
+`dict->ma_values == values`, asserted at :7474, :7482) shares, its `ma_used` updated by `du`. -/
 def Inst.withValues (i : Inst K V) (v2 : Values V) (du : Nat → Nat) : Inst K V :=
   { i with inlineV := v2, dict := i.dict.map fun d =>
       match d.body with
@@ -288,13 +288,13 @@ theorem tpName100_bytes :
   constructor <;> decide +kernel
 
 /-- The `AttributeError` of :7454-7459: `"'%.100s' object has no attribute '%U'"`, the type name cut
-to 100 UTF-8 bytes (`tpName100`); `'%U'` of the exact `str` name is its `repr` for a name with no quote or
-backslash (`KeyOps` has no other text of a key). `_PyObject_SetAttributeErrorContext` then sets the
-exception's `name` and `obj` (`Objects/object.c:1283-1308`): it is a fresh `AttributeError` with
-neither set, and storing a member cannot fail, so the exception is this one; `PyExc` has no fields
-for them. -/
+to 100 UTF-8 bytes (`tpName100`); `'%U'` of the exact `str` name is its raw unicode text between
+literal quotes (`KeyOps.rawStr`, no escaping: `delattr(C(), "it's")` says `"'C' object has no
+attribute 'it's'"`). `_PyObject_SetAttributeErrorContext` then sets the exception's `name` and `obj`
+(`Objects/object.c:1283-1308`): it is a fresh `AttributeError` with neither set, and storing a
+member cannot fail, so the exception is this one; `PyExc` has no fields for them. -/
 def noAttrError (tpName : String) (name : K) : PyExc :=
-  attributeError s!"'{tpName100 tpName}' object has no attribute {P.reprStr name}"
+  attributeError s!"'{tpName100 tpName}' object has no attribute '{P.rawStr name}'"
 
 /-- The tail of `store_instance_attr_lock_held` (:7453-7488), when the name has index `ix` in the
 shared keys. `values` is the inline array, the attached dict's own when it is the inline one.
