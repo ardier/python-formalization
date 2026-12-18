@@ -26,3 +26,19 @@ raising for every numeral or returning a constant repr no longer satisfies the r
 - `python3 scripts/check_coverage.py`: exit 0.
 - `difftest/float_rows_diff.py --cases 50000 --seed 1`: 50000/50000 agree on CPython 3.15.2
   (`repr`, `parse`, `f_round`, `f_round0`).
+
+## Round 5 mirror-review fix (claude-r5)
+
+`float___format___impl` was NOT FAITHFUL because no Lean function modelled its body and
+`FloatEntryDoc` covered only grammar specs. Added in `UnicodeObj/FormatEntryDoc.lean`:
+`floatFormatImpl` mirrors the body (writer init; `_PyFloat_FormatAdvancedWriter` over the whole
+spec; `ret == -1` dealloc + NULL propagating the callee's exception; `_PyUnicodeWriter_Finish`
+returning the string), and `FloatFormatImplSpec` states for every spec string that the wrapper
+returns exactly `formatFloatAdvancedObj`'s result, gives `FloatEntryDoc` on grammar specs, and
+pins specs outside the grammar (`'1.2.3'` -> `ValueError("Invalid format specifier '1.2.3' for
+object of type 'float'")`, `'d'` -> `ValueError("Unknown format code 'd' for object of type
+'float'")`). Registry entry `unicodeobj-format-float-impl` now uses this property/theorem.
+
+Evidence: lake build 4726 jobs; Audit 6087 properties: 5278 proven, 711 refuted, 98 open, 0
+failing; check_coverage rc 0; `difftest/float_rows_diff.py --cases 50000 --seed 1` 50000/50000
+agree on CPython 3.15.2.

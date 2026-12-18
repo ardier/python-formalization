@@ -140,10 +140,10 @@ def formatEntries : List Entry := [
     source := "docs: empty spec is str(); the float presentation types"
     status := .proven, prop := ``FloatEntryDoc, thm := some ``floatEntryDoc_proven },
   { id := "unicodeobj-format-float-impl", pyFile := "Objects/floatobject.c", pyFns := ["float___format___impl"]
-    statement := "float___format___impl is the writer wrapper of _PyFloat_FormatAdvancedWriter: for every float or subclass instance and spec, its result is that function's documented result (FloatEntryDoc: empty spec gives str(obj), a float type or none the documented format, another type 'Unknown format code'), and an exception propagates; writer init/finish/dealloc have no visible effect beyond the returned string."
+    statement := "float___format___impl initializes a _PyUnicodeWriter (:1731), calls _PyFloat_FormatAdvancedWriter(&writer, self, format_spec, 0, PyUnicode_GET_LENGTH(format_spec)) (:1732-1735), on ret == -1 deallocates the writer and returns NULL with the callee's exception (:1736-1738), and otherwise returns _PyUnicodeWriter_Finish's string (:1740); `floatFormatImpl` mirrors that body and for every spec string returns exactly formatFloatAdvancedObj's result, including specs outside the grammar ('1.2.3' -> ValueError(\"Invalid format specifier '1.2.3' for object of type 'float'\"), 'd' -> ValueError(\"Unknown format code 'd' for object of type 'float'\"))."
     source := "floatobject.c:1725-1741; unicode_formatter.c:1890-1926", status := .proven
-    prop := ``FloatEntryDoc, thm := some ``floatEntryDoc_proven
-    notes := "One-call wrapper of _PyFloat_FormatAdvancedWriter, as _PyList_GetItemRef is of list_get_item_ref." },
+    prop := ``FloatFormatImplSpec, thm := some ``floatFormatImplSpec_proven
+    notes := "The writer init/dealloc/finish have no observable effect beyond the result string; FloatEntryDoc gives the documented result on grammar specs and this entry adds the impl body plus the every-spec (invalid-spec) clause." },
   { id := "unicodeobj-format-complex-entry", pyFile := "Objects/unicode_formatter.c"
     pyFns := ["_PyComplex_FormatAdvancedWriter", "format_obj"]
     statement := "For every complex or subclass instance, type name, str(obj) outcome (it can raise) and spec the grammar describes: an empty spec gives str(obj); a complex type or none goes to format_complex_internal; any other type raises 'Unknown format code' with the type name."

@@ -139,6 +139,53 @@ theorem floatEntryDoc_proven : FloatEntryDoc := by
           simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne]; omega
         rw [if_neg (by simp [this]), unknownTypeMessage_eq]
 
+/-- `float___format___impl`, Objects/floatobject.c:1725-1741: `_PyUnicodeWriter_Init` (no
+visible effect); `_PyFloat_FormatAdvancedWriter(&writer, self, format_spec, 0,
+PyUnicode_GET_LENGTH(format_spec))` over the whole spec; on `ret == -1` `_PyUnicodeWriter_Dealloc`
+and return NULL (the callee's exception propagates); otherwise `_PyUnicodeWriter_Finish` returns
+the written string. `formatFloatAdvancedObj` is `_PyFloat_FormatAdvancedWriter`, so the wrapper is
+the identity on its result (success or error) for every spec string, including specs outside the
+grammar. -/
+def floatFormatImpl (tpName : String) (strObj : Py Str) (val : F64) (spec : Str) : Py Str :=
+  match formatFloatAdvancedObj tpName strObj val spec with
+  | .error e => .error e
+  | .ok s => .ok s
+
+/-- `float___format___impl` for every spec string: it returns exactly what
+`_PyFloat_FormatAdvancedWriter` returns (the `ret == -1` path is the error result), on a
+grammar spec that is `FloatEntryDoc`'s documented result, and a spec outside the grammar (such as
+`'1.2.3'`, or an unknown type `'d'`) reaches the `ret == -1` path with the callee's ValueError. -/
+def FloatFormatImplSpec : Prop :=
+  ∀ (tn : String) (strObj : Py Str) (x : F64) (spec : Str),
+    floatFormatImpl tn strObj x spec = formatFloatAdvancedObj tn strObj x spec ∧
+    (∀ (d : SpecFields), d.WF → spec = renderSpec d →
+      floatFormatImpl tn strObj x spec =
+        if spec = [] then strObj
+        else docParse tn d 0 62 >>= fun f =>
+          if f.type ∈ [0, 101, 69, 102, 70, 103, 71, 110, 37] then docFloat x f
+          else .error (unknownTypeMessage f.type tn)) ∧
+    floatFormatImpl "float" (floatStr x) x [49, 46, 50, 46, 51] =
+      .error (.valueError "Invalid format specifier '1.2.3' for object of type 'float'") ∧
+    floatFormatImpl "float" (floatStr x) x [100] =
+      .error (.valueError "Unknown format code 'd' for object of type 'float'")
+
+theorem floatFormatImplSpec_proven : FloatFormatImplSpec := by
+  intro tn strObj x spec
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · generalize h : formatFloatAdvancedObj tn strObj x spec = r
+    cases r <;> simp [floatFormatImpl, h]
+  · intro d hd hspec
+    subst hspec
+    have h := floatEntryDoc_proven tn strObj x d hd
+    have h1 : ∀ (r : Py Str),
+        (match r with | .error e => .error e | .ok s => .ok s) = r := by
+      intro r; cases r <;> rfl
+    unfold floatFormatImpl
+    rw [h]
+    exact h1 _
+  · rfl
+  · rfl
+
 def ComplexEntryDoc : Prop :=
   ∀ (tn : String) (strObj : Py Str) (re im : F64) (d : SpecFields), d.WF →
     formatComplexAdvancedObj tn strObj re im (renderSpec d) =
