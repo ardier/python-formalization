@@ -28,18 +28,24 @@ def entries : List Entry := [
     statement := "get_sq_item returns Py_TYPE(s)->tp_as_sequence->sq_item when it is present; otherwise it raises TypeError '%.200s is not a sequence' when the type also has tp_as_mapping->mp_subscript, and TypeError \"'%.200s' object does not support indexing\" otherwise (tp_name cut at 200 UTF-8 bytes), leaving the world unchanged."
     source := "Modules/_bisectmodule.c:32-50"
     status := .proven, prop := ``GetSqItemExact, thm := some ``getSqItemExact_proven },
+  { id := "bisect-comparison-nonvacuous", pyFile := "Modules/_bisectmodule.c"
+    pyFns := ["internal_bisect_right", "_bisect_bisect_right_impl", "internal_bisect_left", "_bisect_bisect_left_impl"]
+    statement := "The comparison assumption HonestLtAt is non-vacuous: in the default world with a constant-false richCompare it holds for the strict weak order fun _ _ => false; its fast-path condition allows a direct tp_richcompare returning a bool, NotImplemented (clearing the slot and falling back to PyObject_RichCompareBool), or another object whose PyObject_IsTrue equals the order, so a class without comparison methods is covered."
+    source := "Objects/object.c:1122; Modules/_bisectmodule.c:98-137 and :278-317"
+    status := .proven, prop := ``HonestLtAtNonvacuous, thm := some ``honestLtAt_nonvacuous
+    notes := "Proves the comparison hypothesis of bisect-right-partition and bisect-left-partition can hold (the earlier HonestLt asked every tp_richcompare call to return a bool, which object_richcompare never does for <)." },
   { id := "bisect-right-partition", pyFile := "Modules/_bisectmodule.c"
     pyFns := ["internal_bisect_right", "_bisect_bisect_right_impl"]
-    statement := "For any sequence, 0 <= lo <= hiEff <= n with hi = -1 or None meaning PySequence_Size(list) = n, any element type whose < is a strict weak order without side effects and any key function without side effects, internal_bisect_right (and _bisect_bisect_right_impl, which calls it) returns ip in [lo, hiEff] with not (item < key(a[m])) for lo <= m < ip and item < key(a[m]) for ip <= m < hiEff, leaving the world unchanged."
-    source := "docstring Modules/_bisectmodule.c:157-166; body :52-145 and :169-175"
+    statement := "For any sequence, 0 <= lo <= hiEff <= n with hi = -1 or None meaning PySequence_Size(list) = n, any comparison assumption HonestLtAt w rt lt (PyObject_RichCompareBool computes the pure strict weak order lt without changing the world; the direct tp_richcompare fast path returns the bool lt, NotImplemented with the PyObject_RichCompareBool fallback, or another object whose PyObject_IsTrue is lt, all without changing the world; non-vacuous by bisect-comparison-nonvacuous) and any pure key, internal_bisect_right (and _bisect_bisect_right_impl, which calls it) returns ip in [lo, hiEff] with not (lt item (key(a[m]))) for lo <= m < ip and lt item (key(a[m])) for ip <= m < hiEff, leaving the world unchanged."
+    source := "docstring Modules/_bisectmodule.c:157-166; body :52-145 and :169-175; Objects/object.c:1122"
     status := .proven, prop := ``BisectRightPartition, thm := some ``bisectRightPartition_proven
-    notes := "The comparison step mirrors the tp_richcompare fast path, the NotImplemented fallback and PyObject_IsTrue; the loop uses bisectFuel = 64, enough for every Py_ssize_t interval with 0 <= lo (proved)." },
+    notes := "The comparison step mirrors the tp_richcompare fast path (compare may be cleared to NULL on NotImplemented and the loop carries the cleared slot), the NotImplemented fallback and PyObject_IsTrue; non-vacuity is honestLtAt_nonvacuous (bisect-comparison-nonvacuous). The loop uses bisectFuel = 64, enough for every Py_ssize_t interval with 0 <= lo (proved)." },
   { id := "bisect-left-partition", pyFile := "Modules/_bisectmodule.c"
     pyFns := ["internal_bisect_left", "_bisect_bisect_left_impl"]
-    statement := "For any sequence, 0 <= lo <= hiEff <= n with hi = -1 or None meaning PySequence_Size(list) = n, any element type whose < is a strict weak order without side effects and any key function without side effects, internal_bisect_left (and _bisect_bisect_left_impl, which calls it) returns ip in [lo, hiEff] with key(a[m]) < item for lo <= m < ip and not (key(a[m]) < item) for ip <= m < hiEff, leaving the world unchanged."
-    source := "docstring Modules/_bisectmodule.c:338-347; body :232-325 and :350-356"
+    statement := "For any sequence, 0 <= lo <= hiEff <= n with hi = -1 or None meaning PySequence_Size(list) = n, any comparison assumption HonestLtAt w rt lt (PyObject_RichCompareBool computes the pure strict weak order lt without changing the world; the direct tp_richcompare fast path returns the bool lt, NotImplemented with the PyObject_RichCompareBool fallback, or another object whose PyObject_IsTrue is lt, all without changing the world; non-vacuous by bisect-comparison-nonvacuous) and any pure key, internal_bisect_left (and _bisect_bisect_left_impl, which calls it) returns ip in [lo, hiEff] with lt (key(a[m])) item for lo <= m < ip and not (lt (key(a[m])) item) for ip <= m < hiEff, leaving the world unchanged."
+    source := "docstring Modules/_bisectmodule.c:338-347; body :232-325 and :350-356; Objects/object.c:1122"
     status := .proven, prop := ``BisectLeftPartition, thm := some ``bisectLeftPartition_proven
-    notes := "Same comparison fast/generic paths as the right search; the loop uses bisectFuel = 64, enough for every Py_ssize_t interval with 0 <= lo." },
+    notes := "Same comparison fast/generic paths as the right search (the cleared-slot state is carried through the loop); non-vacuity is honestLtAt_nonvacuous (bisect-comparison-nonvacuous). The loop uses bisectFuel = 64, enough for every Py_ssize_t interval with 0 <= lo." },
   { id := "bisect-bounds", pyFile := "Modules/_bisectmodule.c"
     pyFns := ["_bisect_bisect_right_impl", "_bisect_bisect_left_impl",
       "_bisect_insort_right_impl", "_bisect_insort_left_impl"]
@@ -62,16 +68,31 @@ def entries : List Entry := [
     status := .proven, prop := ``BisectFailure, thm := some ``bisectFailure_proven },
   { id := "bisect-insort-right-sorted", pyFile := "Modules/_bisectmodule.c"
     pyFns := ["_bisect_insort_right_impl"]
-    statement := "For an exact list sorted by a pure key under a strict weak order <, insort_right (default lo = 0, hi = None) returns None and inserts exactly one element at the search's rightmost position, leaving the list sorted by the key and a permutation of x :: xs."
+    statement := "For an exact list sorted by a pure key under HonestLtAt w rt lt (non-vacuous by bisect-comparison-nonvacuous) and a strict weak order lt, insort_right (default lo = 0, hi = None) returns None and inserts exactly one element at the search's rightmost position: every element before ip has not (lt (k x) (k elem)) and every element from ip on has lt (k x) (k elem), so elements equal to x lie before ip; the list stays sorted by the key and the result is a permutation of x :: xs."
     source := "docstring Modules/_bisectmodule.c:187-194; body :197-230; Objects/listobject.c:503-543"
     status := .proven, prop := ``InsortRightList, thm := some ``insortRightList_proven
-    notes := "Exact list only: the non-exact branch calls a.user insert(index, x) and is not constrained to keep the list sorted; key(x) runs first and the search item becomes key(x) while key is still applied to probed elements." },
+    notes := "Exact list, default bounds; the rightmost partition is stated explicitly and distinguishes this from insort_left. Non-exact targets are in bisect-insort-non-exact; explicit lo/hi are in bisect-insort-right-bounds. key(x) runs first and the search item becomes key(x) while key is still applied to probed elements." },
   { id := "bisect-insort-left-sorted", pyFile := "Modules/_bisectmodule.c"
     pyFns := ["_bisect_insort_left_impl"]
-    statement := "For an exact list sorted by a pure key under a strict weak order <, insort_left (default lo = 0, hi = None) returns None and inserts exactly one element at the search's leftmost position, leaving the list sorted by the key and a permutation of x :: xs."
+    statement := "For an exact list sorted by a pure key under HonestLtAt w rt lt (non-vacuous by bisect-comparison-nonvacuous) and a strict weak order lt, insort_left (default lo = 0, hi = None) returns None and inserts exactly one element at the search's leftmost position: every element before ip has lt (k elem) (k x) and every element from ip on has not (lt (k elem) (k x)), so elements equal to x lie from ip on; the list stays sorted by the key and the result is a permutation of x :: xs."
     source := "docstring Modules/_bisectmodule.c:369-376; body :379-411; Objects/listobject.c:503-543"
     status := .proven, prop := ``InsortLeftList, thm := some ``insortLeftList_proven
-    notes := "Exact list only; the non-exact branch calls a.user insert(index, x)." }
+    notes := "Exact list, default bounds; the leftmost partition is stated explicitly and distinguishes this from insort_right. Non-exact targets are in bisect-insort-non-exact; explicit lo/hi are in bisect-insort-left-bounds." },
+  { id := "bisect-insort-right-bounds", pyFile := "Modules/_bisectmodule.c"
+    pyFns := ["_bisect_insort_right_impl"]
+    statement := "For an exact list sorted by a pure key under HonestLtAt w rt lt and strict weak order lt, and any 0 <= lo <= hi <= len(xs), insort_right(lo, hi) returns None and inserts at ip in [lo, hi] with the bisect_right partition on [lo, hi] (not (lt (k x) (k elem)) before ip, lt (k x) (k elem) from ip on) and the result is a permutation of x :: xs; no global sortedness is claimed outside the full range."
+    source := "docstring Modules/_bisectmodule.c:187-194; body :197-230; Modules/_bisectmodule.c:52-145"
+    status := .proven, prop := ``InsortRightBounds, thm := some ``insortRightBounds_proven },
+  { id := "bisect-insort-left-bounds", pyFile := "Modules/_bisectmodule.c"
+    pyFns := ["_bisect_insort_left_impl"]
+    statement := "For an exact list sorted by a pure key under HonestLtAt w rt lt and strict weak order lt, and any 0 <= lo <= hi <= len(xs), insort_left(lo, hi) returns None and inserts at ip in [lo, hi] with the bisect_left partition on [lo, hi] (lt (k elem) (k x) before ip, not (lt (k elem) (k x)) from ip on) and the result is a permutation of x :: xs; no global sortedness is claimed outside the full range."
+    source := "docstring Modules/_bisectmodule.c:369-376; body :379-411; Modules/_bisectmodule.c:232-325"
+    status := .proven, prop := ``InsortLeftBounds, thm := some ``insortLeftBounds_proven },
+  { id := "bisect-insort-non-exact", pyFile := "Modules/_bisectmodule.c"
+    pyFns := ["_bisect_insort_right_impl", "_bisect_insort_left_impl"]
+    statement := "When the PyList_CheckExact(a) check after the search finds a non-list type (typeOf w a != list), both insort_right and insort_left call a.insert(ip, x) with the search's ip and x: on success they return None with the world the call left, a raising call propagates its exception, and a raising key(x) propagates before the search."
+    source := "Modules/_bisectmodule.c:221-227 and :402-408; Objects/call.c:679-699"
+    status := .proven, prop := ``InsortNonExact, thm := some ``insortNonExact_proven }
 ]
 
 end PyLean.Bisect
