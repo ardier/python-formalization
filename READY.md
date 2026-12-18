@@ -1,6 +1,6 @@
 # Objects/floatobject.c: round 4 (TM-0666)
 
-Branch `tharkun/contrib-floatobject` from upstream main `aeb5f5a2` (head to fill).
+Branch `tharkun/contrib-floatobject` from upstream main `aeb5f5a2` (head `1fdb6e97`).
 Settles all 6 todo rows of `Objects/floatobject.c`: all modelled.
 
 ## Rows settled
