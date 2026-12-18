@@ -14,6 +14,7 @@ import PyLean.Bltin.Rows.IsinstanceImpl
 import PyLean.Bltin.Rows.IssubclassImpl
 import PyLean.Bltin.Rows.Iter
 import PyLean.Bltin.Rows.Next
+import PyLean.Bltin.Rows.Oct
 import PyLean.Bltin.Rows.PowImpl
 import PyLean.Bltin.Rows.Repr
 import PyLean.Bltin.Rows.SetattrImpl
@@ -40,6 +41,7 @@ def entries : List Entry :=
   PyLean.Bltin.IssubclassImpl.entries ++
   PyLean.Bltin.Iter.entries ++
   PyLean.Bltin.Next.entries ++
+  PyLean.Bltin.Oct.entries ++
   PyLean.Bltin.PowImpl.entries ++
   PyLean.Bltin.Repr.entries ++
   PyLean.Bltin.SetattrImpl.entries ++
@@ -61,6 +63,7 @@ def handlers : List Handler :=
    PyLean.Bltin.IssubclassImpl.handler,
    PyLean.Bltin.Iter.handler,
    PyLean.Bltin.Next.handler,
+   PyLean.Bltin.Oct.handler,
    PyLean.Bltin.PowImpl.handler,
    PyLean.Bltin.Repr.handler,
    PyLean.Bltin.SetattrImpl.handler]

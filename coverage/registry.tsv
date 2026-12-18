@@ -6042,6 +6042,7 @@ bltin-isinstance-impl-value	proven	Python/bltinmodule.c	builtin_isinstance_impl
 bltin-issubclass-impl-value	proven	Python/bltinmodule.c	builtin_issubclass_impl
 bltin-iter-value	proven	Python/bltinmodule.c	builtin_iter
 bltin-next-value	proven	Python/bltinmodule.c	builtin_next
+bltin-oct-value	proven	Python/bltinmodule.c	builtin_oct
 bltin-pow-impl-value	proven	Python/bltinmodule.c	builtin_pow_impl
 bltin-pow-impl-args	proven	Python/bltinmodule.c	builtin_pow_impl
 bltin-repr-value	proven	Python/bltinmodule.c	builtin_repr
