@@ -27,6 +27,8 @@ structure Atom where
   value under pool object `i`, which keeps the number of items. -/
   act : Nat := 0
   rep : String := ""
+  /-- The raw text of a `str`-like object (what `%U` prints, not its escaped `repr`). -/
+  raw : String := ""
   tname : String := ""
   /-- For a `set` object: the hash of the equal frozenset. -/
   fs : Option Int := none
@@ -166,7 +168,7 @@ def typeName : DObj → String
   | .tuple _ _ => "tuple"
 /-- The raw text of an exact-str object (the content between the quotes of its `repr`). -/
 def rawStr : DObj → String
-  | .atom a => if a.isStrLike then ((a.rep.drop 1).dropEnd 1).copy else a.rep
+  | .atom a => if a.isStrLike then a.raw else a.rep
   | x => x.reprStr
 /-- `PySet_Check(key) ? frozenset_hash_impl(key)`. -/
 def setHash : DObj → Option Int

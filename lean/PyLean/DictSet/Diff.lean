@@ -103,6 +103,7 @@ def parseAtom (j : Json) : Except String Atom := do
   return { uid := ← getNat j "u", cls := ← getNat j "c", hash := ← getInt j "h"
            hkind := ← getNat j "hk", isStr := ← getBool j "s", isStrLike := ← getBool j "sl"
            raises := ← getBool j "r", act := ← getNat j "a", rep := ← getStr j "rep"
+           raw := (j.getObjValAs? String "raw").toOption.getD ""
            tname := ← getStr j "t", fs := ← getOptInt j "fs"
            nan := (j.getObjValAs? Bool "nan").toOption.getD false
            ract := (j.getObjValAs? Nat "ra").toOption.getD 0
@@ -450,7 +451,7 @@ def runFromkeys (st : St) (P : Proto DObj DD) (frozen : Bool) (t : Array Json) (
 /-- `str(key)` of a pool object. -/
 def strOf : DObj → String
   | .atom a =>
-    if a.isStrLike then (((a.rep.drop 1).dropEnd 1).copy) else a.rep
+    if a.isStrLike then a.raw else a.rep
   | x => x.reprStr
 
 /-- The right operand of a C API merge, by its tag. -/
@@ -777,7 +778,7 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
     let hb ← (← arg a 3).getInt?
     let bkAtom : Atom :=
       { uid := 999999, cls := 999999, hash := hb, isStr := true, isStrLike := true
-        rep := "'__builtins__'", tname := "str" }
+        rep := "'__builtins__'", raw := "__builtins__", tname := "str" }
     let bk := DObj.atom bkAtom
     let key ← k 2
     let run : DM DObj DObj DObj := fun d =>

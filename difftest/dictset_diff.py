@@ -554,6 +554,7 @@ class Pool:
             spec["wr"] = p
         spec["s"] = type(o) is str
         spec["sl"] = isinstance(o, str)
+        spec["raw"] = str(o) if isinstance(o, str) else ""
         # A KRep's repr acts on a dict, so its text is written here instead.
         spec["rep"] = f"K({u})" if kind == "Krep" else repr(o)
         spec["t"] = type(o).__name__
@@ -1450,7 +1451,11 @@ def gen_instances(rng):
     pool = Pool()
     names = []
     for i in range(rng.randint(2, rng.choice([6, 12, 40]))):
-        names.append(pool.add("str", "a" + str(i), ("str", i)))
+        # Names with backslashes and control characters: '%U' prints them raw, unlike repr.
+        nm = "a" + str(i)
+        if rng.random() < 0.1:
+            nm = rng.choice(["a\\", "a\n", "a\t"]) + str(i)
+        names.append(pool.add("str", nm, ("str", i)))
     subs = []
     if rng.random() < 0.6:
         subs.append(pool.add("strsub", "a0", ("str", 0)))
