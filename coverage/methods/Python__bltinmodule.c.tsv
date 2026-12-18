@@ -15,7 +15,7 @@ Python/bltinmodule.c	601	630	filter_vectorcall	filter_vectorcall(PyObject *type,
 Python/bltinmodule.c	633	640	filter_dealloc	filter_dealloc(PyObject *self)	excluded		no-behaviour: deallocation (PyObject_GC_UnTrack, Py_XDECREF of the members, tp_free), drops references and frees memory; no return value
 Python/bltinmodule.c	643	649	filter_traverse	filter_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (Py_VISIT of object members); only tp_traverse for the cycle collector, no Python-visible result of its own
 Python/bltinmodule.c	652	685	filter_next	filter_next(PyObject *self)	modelled	bltin-filter-next-value	
-Python/bltinmodule.c	688	692	filter_reduce	filter_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
+Python/bltinmodule.c	688	692	filter_reduce	filter_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	bltin-filter-reduce	
 Python/bltinmodule.c	773	777	builtin_format_impl	builtin_format_impl(PyObject *module, PyObject *value, PyObject *format_spec) /*[clinic end generated code: output=2f40bdfa4954b077 input=45ef3934b86d5624]*/	modelled	bltin-format-impl-value	
 Python/bltinmodule.c	790	811	builtin_chr	builtin_chr(PyObject *module, PyObject *i) /*[clinic end generated code: output=d34f25b8035a9b10 input=a9b255f2d2e503f0]*/	modelled	bltin-chr-value,bltin-ord-chr-inverse	
 Python/bltinmodule.c	844	978	builtin_compile_impl	builtin_compile_impl(PyObject *module, PyObject *source, PyObject *filename, const char *mode, int flags, int dont_inherit, int optimize, PyObject *modname, int feature_version) /*[clinic end generated code: output=9a0dce1945917a86 input=444c4fe466a97279]*/	todo		changed-in-3.15:

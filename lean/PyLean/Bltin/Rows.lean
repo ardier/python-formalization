@@ -12,6 +12,7 @@ import PyLean.Bltin.Rows.DelattrImpl
 import PyLean.Bltin.Rows.DivmodImpl
 import PyLean.Bltin.Rows.FilterNew
 import PyLean.Bltin.Rows.FilterNext
+import PyLean.Bltin.Rows.FilterReduce
 import PyLean.Bltin.Rows.FilterVectorcall
 import PyLean.Bltin.Rows.FormatImpl
 import PyLean.Bltin.Rows.Getattr
@@ -49,6 +50,7 @@ def entries : List Entry :=
   PyLean.Bltin.DivmodImpl.entries ++
   PyLean.Bltin.FilterNew.entries ++
   PyLean.Bltin.FilterNext.entries ++
+  PyLean.Bltin.FilterReduce.entries ++
   PyLean.Bltin.FilterVectorcall.entries ++
   PyLean.Bltin.FormatImpl.entries ++
   PyLean.Bltin.Getattr.entries ++
@@ -81,6 +83,7 @@ def handlers : List Handler :=
    PyLean.Bltin.DivmodImpl.handler,
    PyLean.Bltin.FilterNew.handler,
    PyLean.Bltin.FilterNext.handler,
+   PyLean.Bltin.FilterReduce.handler,
    PyLean.Bltin.FilterVectorcall.handler,
    PyLean.Bltin.FormatImpl.handler,
    PyLean.Bltin.Getattr.handler,
