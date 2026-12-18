@@ -662,18 +662,35 @@ theorem assSliceErrors_proven : AssSliceErrors := by
       listAssSubscript.assSeq, adjustSliceIndexes, hadj, if_neg hc'', if_pos ht, liftRes]
 
 /-- `l[s] = it` for an iterable `it` that is neither the list nor an exact list or tuple, which
-`PySequence_Fast` (listobject.c:3851) turns into a list by iterating it (`PySequence_List`): that is
-user code, which may raise or change the list. The slice is unpacked first, so a zero step raises
-before `it` is iterated (`AssSliceErrors`); an exception from the iteration is the result, with the
-list as the iteration left it; otherwise the store runs on that list, its size read after the
-iteration (`adjust_slice_indexes`, :3858), exactly as a store of those items from a list. -/
+`PySequence_Fast` (listobject.c:3851, Objects/abstract.c:2104-2124) turns into a list by getting an
+iterator and then iterating it (`PySequence_List`): that is user code, which may raise or change the
+list. The slice is unpacked first, so a zero step raises before `it` is iterated (`AssSliceErrors`);
+a `PyObject_GetIter` failure replaces a `TypeError` (or subclass, by the exception class MRO) with
+`TypeError("must assign iterable to extended slice")` and passes any other exception through
+unchanged; a `PySequence_List` (iteration) failure propagates unchanged; otherwise the store runs on
+the list the iteration left, its size read after the iteration (`adjust_slice_indexes`, :3858),
+exactly as a store of those items from a list. Concrete clauses: a `Done(TypeError)` subclass from
+`__iter__` is rewritten, a `FakeTypeError(Exception)` is not. -/
 def AssSliceIter : Prop :=
-  ∀ (α : Type) (o : LObj α) (s : RangeSlice.Slice) (x : α) (f : LObj α → Py (List α) × LObj α),
+  ∀ (α : Type) (o : LObj α) (s : RangeSlice.Slice) (x : α) (f : LObj α → IterRes α),
     s.step ≠ some 0 →
-    (∀ e o', f o = (.error e, o') → listAssSubscriptAny o (.slice s) (some (x, .iter f)) = (o', some e)) ∧
-    (∀ items o', f o = (.ok items, o') →
+    (∀ items o', f o = .ok items o' →
       listAssSubscriptAny o (.slice s) (some (x, .iter f)) =
-        listAssSubscriptAny o' (.slice s) (some (x, .seq items)))
+        listAssSubscriptAny o' (.slice s) (some (x, .seq items))) ∧
+    (∀ e o', f o = .getIterErr e o' →
+      listAssSubscriptAny o (.slice s) (some (x, .iter f)) =
+        (o', some (if e.mro.contains "TypeError" then
+          .typeError "must assign iterable to extended slice" else e.exc))) ∧
+    (∀ e o', f o = .nextErr e o' →
+      listAssSubscriptAny o (.slice s) (some (x, .iter f)) = (o', some e)) ∧
+    (∀ o', f o = .getIterErr
+        ⟨.named "Done" "mine", ["Done", "TypeError", "Exception", "BaseException", "object"]⟩ o' →
+      listAssSubscriptAny o (.slice s) (some (x, .iter f)) =
+        (o', some (.typeError "must assign iterable to extended slice"))) ∧
+    (∀ o', f o = .getIterErr
+        ⟨.named "FakeTypeError" "mine", ["FakeTypeError", "Exception", "BaseException", "object"]⟩ o' →
+      listAssSubscriptAny o (.slice s) (some (x, .iter f)) =
+        (o', some (.named "FakeTypeError" "mine")))
 
 theorem assSliceIter_proven : AssSliceIter := by
   intro α o s x f h0
@@ -690,9 +707,14 @@ theorem assSliceIter_proven : AssSliceIter := by
       rw [if_neg this]
       exact ⟨_, rfl⟩
   obtain ⟨r, hr⟩ := hu
-  refine ⟨fun e o' h => ?_, fun items o' h => ?_⟩
+  refine ⟨fun items o' h => ?_, fun e o' h => ?_, fun e o' h => ?_, fun o' h => ?_, fun o' h => ?_⟩
   · simp only [listAssSubscriptAny, hr, h]
   · simp only [listAssSubscriptAny, hr, h]
+  · simp only [listAssSubscriptAny, hr, h]
+  · simp only [listAssSubscriptAny, hr, h]
+    simp
+  · simp only [listAssSubscriptAny, hr, h]
+    simp
 
 /-! ## Iterator `__reduce__` -/
 

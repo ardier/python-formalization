@@ -907,15 +907,31 @@ where
         | .ok v => (.ok (.inl v), o)
         | .error e => (.error e, o)
 
+/-- An exception from `PyObject_GetIter` with its class MRO, for `PySequence_Fast`'s
+`_PyErr_ExceptionMatches(PyExc_TypeError)` rewrite (`Objects/abstract.c:2108-2120`). -/
+structure ListExc where
+  exc : PyExc
+  mro : List String
+
+/-- What one `PySequence_Fast` iteration of a value does: success with the items and the
+list afterwards; a failure in `PyObject_GetIter` (with the class MRO: a `TypeError` or
+subclass is replaced by `"must assign iterable to extended slice"`); or a failure of
+`PySequence_List` (the iterator's `__next__`, which is not rewritten). -/
+inductive IterRes (α : Type) where
+  | ok (items : List α) (o : LObj α)
+  | getIterErr (e : ListExc) (o : LObj α)
+  | nextErr (e : PyExc) (o : LObj α)
+
 /-- What `PySequence_Fast(value, "must assign iterable to extended slice")` (listobject.c:3846-3856)
 makes of the value of a slice store: the list itself, which is copied first (:3846-3849); an exact
-list or tuple, whose items are taken as they are (`seq`); any other iterable, which `PySequence_List`
-iterates, running user code that sees the list, may change it and may raise (`iter`, the items
-and the list afterwards); or a refusal. -/
+list or tuple, whose items are taken as they are (`seq`); any other iterable, which `PySequence_Fast`
+gets an iterator for and then iterates with `PySequence_List`, running user code that sees the list,
+may change it and may raise (`iter`, carrying whether the failure was in `PyObject_GetIter` or in
+iteration); or a refusal. -/
 inductive SeqView (α : Type) where
   | selfCopy
   | seq (items : List α)
-  | iter (f : LObj α → Py (List α) × LObj α)
+  | iter (f : LObj α → IterRes α)
   | notIterable
 
 /-- `l[item] = value` (`value = some (v, view)`, `view` being what the slice arm makes of `v`) and
@@ -939,8 +955,11 @@ def listAssSubscriptAny (self : LObj α) (item : SubItem α) (value : Option (α
       | .error e => (self, some e)
       | .ok _ =>
         match f self with
-        | (.error e, o') => (o', some e)
-        | (.ok items, o') => liftRes o' (listAssSubscript o' s (.seq items))
+        | .ok items o' => liftRes o' (listAssSubscript o' s (.seq items))
+        | .getIterErr e o' =>
+          (o', some (if e.mro.contains "TypeError" then
+            .typeError "must assign iterable to extended slice" else e.exc))
+        | .nextErr e o' => (o', some e)
   | .other tp => (self, some (listIndicesError tp))
   | .int n tp => idxArm tp (.ok n) self
   | .index tp f => idxArm tp (f self).1 (f self).2

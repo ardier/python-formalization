@@ -248,12 +248,55 @@ def mk_ix(a):
     return 1.5
 
 
+class DoneTypeError(TypeError):
+    pass
+
+
+class FakeTypeError(Exception):
+    pass
+
+
+class RaiseTypeIter:
+    def __iter__(self):
+        raise TypeError("mine")
+
+
+class RaiseDoneIter:
+    def __iter__(self):
+        raise DoneTypeError("mine")
+
+
+class RaiseFakeIter:
+    def __iter__(self):
+        raise FakeTypeError("mine")
+
+
+class RaiseValueIter:
+    def __iter__(self):
+        raise ValueError("mine")
+
+
+class BadIterReturn:
+    def __iter__(self):
+        return 5
+
+
 def build_ext(arg, reg, self_list):
     k = arg["k"]
     if k == "self":
         return self_list
     if k == "noniter":
         return 5
+    if k == "it_raise_type":
+        return RaiseTypeIter()
+    if k == "it_raise_done":
+        return RaiseDoneIter()
+    if k == "it_raise_fake":
+        return RaiseFakeIter()
+    if k == "it_raise_value":
+        return RaiseValueIter()
+    if k == "it_bad_iter":
+        return BadIterReturn()
     if k == "sub":
         return RevList(reg.mks(arg["items"]))
     if k == "mutiter":
@@ -983,9 +1026,20 @@ def gen_list_op(rng, n):
     if rng.random() < 0.12:
         k = rng.randrange(5)
         if k == 4:
+            ik = rng.choice(["iter", "mutiter", "cleariter", "it_raise_type",
+                             "it_raise_done", "it_raise_fake", "it_raise_value",
+                             "it_bad_iter"])
+            mros = {
+                "it_raise_type": ["TypeError", "Exception", "BaseException", "object"],
+                "it_raise_done": ["DoneTypeError", "TypeError", "Exception", "BaseException", "object"],
+                "it_raise_fake": ["FakeTypeError", "Exception", "BaseException", "object"],
+                "it_raise_value": ["ValueError", "Exception", "BaseException", "object"],
+                "it_bad_iter": ["TypeError", "Exception", "BaseException", "object"],
+            }
             return ["setslice_gen", seq_slice(rng, n),
-                    {"k": rng.choice(["iter", "mutiter", "cleariter"]), "items": seq_items(rng, 10),
-                     "hint": None, "err": rng.random() < 0.2}]
+                    {"k": ik, "items": seq_items(rng, 10),
+                     "hint": None, "err": rng.random() < 0.2,
+                     "mro": mros.get(ik, ["Exception", "BaseException", "object"])}]
         if k == 0:
             return ["getitemx", gen_ix(rng, n)]
         if k == 1:

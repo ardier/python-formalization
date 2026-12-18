@@ -406,8 +406,8 @@ def entries : List Entry := [
     prop := ``AssSliceErrors, thm := some ``assSliceErrors_proven },
   { id := "bytesobj-list-ass-slice-iter", pyFile := "Objects/listobject.c"
     pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes", "list_ass_subscript"]
-    statement := "l[s] = it for an iterable that PySequence_Fast has to iterate (user code that may raise or change the list): the slice is unpacked first, an exception from the iteration is the result with the list as the iteration left it, and otherwise the store runs on that list with its size read after the iteration, as a store of the same items from a list."
-    source := "listobject.c:3769, :3846-3858", status := .proven
+    statement := "l[s] = it for an iterable that PySequence_Fast has to iterate (user code that may raise or change the list): the slice is unpacked first, a PyObject_GetIter failure replaces a TypeError or subclass (by the exception class MRO: Done(TypeError) is rewritten, FakeTypeError(Exception) propagates) with TypeError('must assign iterable to extended slice') and passes any other exception through, a PySequence_List iteration exception propagates unchanged with the list as it left it, and otherwise the store runs on that list with its size read after the iteration, as a store of the same items from a list."
+    source := "listobject.c:3769, :3846-3858; Objects/abstract.c:2104-2124", status := .proven
     prop := ``AssSliceIter, thm := some ``assSliceIter_proven },
   { id := "bytesobj-list-del-slice", pyFile := "Objects/listobject.c"
     pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes", "list_ass_slice_lock_held", "list_ass_subscript"]

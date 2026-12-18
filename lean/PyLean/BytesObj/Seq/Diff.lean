@@ -312,14 +312,32 @@ def collectFx (src : IterFx DEl) : Nat → Nat → List DEl → St → Py (List 
 /-- The generators the twin passes to `l[s] = it`: `{"k": "iter"|"mutiter"|"cleariter", ...}`. -/
 def jGenView (j : Json) : Except String (SeqView DEl) := do
   let items ← jEls (← field j "items")
-  let src ← match ← getStr j "k" with
-    | "iter" =>
-      let err := (j.getObjValAs? Bool "err").toOption.getD false
-      pure (pureFx items (.ok 8) (if err then some (.valueError "gen") else none))
-    | "mutiter" => pure (mutFx items)
-    | "cleariter" => pure (clearFx items)
-    | k => throw s!"gen view {k}"
-  return .iter (fun o => collectFx src (items.length + 2) 0 [] o)
+  let k ← getStr j "k"
+  let mro ← match j.getObjVal? "mro" with
+    | .ok (.arr a) => a.toList.mapM (·.getStr?)
+    | _ => pure ["Exception", "BaseException", "object"]
+  match k with
+  | "it_raise_type" | "it_raise_done" | "it_raise_fake" | "it_bad_iter" =>
+    let cls := match k with
+      | "it_raise_type" | "it_bad_iter" => "TypeError"
+      | "it_raise_done" => "Done"
+      | _ => "FakeTypeError"
+    return .iter (fun o => .getIterErr ⟨.named cls "mine", mro⟩ o)
+  | "it_raise_value" =>
+    return .iter (fun o => .getIterErr ⟨.valueError "mine",
+      ["ValueError", "Exception", "BaseException", "object"]⟩ o)
+  | _ =>
+    let src ← match k with
+      | "iter" =>
+        let err := (j.getObjValAs? Bool "err").toOption.getD false
+        pure (pureFx items (.ok 8) (if err then some (.valueError "gen") else none))
+      | "mutiter" => pure (mutFx items)
+      | "cleariter" => pure (clearFx items)
+      | k => throw s!"gen view {k}"
+    return .iter (fun o =>
+      match collectFx src (items.length + 2) 0 [] o with
+      | (.ok items, o') => .ok items o'
+      | (.error e, o') => .nextErr e o')
 
 def lresJ : LRes DEl → Json × St
   | (o', none) => (okJ unitJ, o')
