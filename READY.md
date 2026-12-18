@@ -1,0 +1,63 @@
+# Modules/_functoolsmodule.c: round 1 (TM-0666)
+
+Branch `tharkun/contrib-functoolsmodule` from upstream main `aeb5f5a2` (head `87a412f8`).
+Settles all 18 todo rows of `Modules/_functoolsmodule.c`: 17 modelled rows (14 new proven
+registry entries, plus the existing `corelibs-functools-placeholder-repr-eval` and
+`corelibs-functools-placeholder-pickle` entries extended to the C constants), and
+`keyobject_text_signature` excluded `trivial:` (constant `"(obj)"`, no branch).
+New file `lean/PyLean/CoreLibs/Functools/Rows.lean`; difftest handlers in
+`lean/PyLean/CoreLibs/Functools/Diff.lean`; focused difftest
+`difftest/functools_rows_diff.py`; registry regenerated.
+
+## Rows settled
+
+| row | lines | mirror / property |
+|---|---|---|
+| `placeholder_repr` | 63-66 | existing `Descr.placeholderRepr` + `PlaceholderReprEval` (both twins) |
+| `placeholder_reduce` | 69-72 | existing `Descr.placeholderReduce` + `PlaceholderPickle` (both twins) |
+| `partial_new` | 161-322 | `partialNewC35` + `PartialNewC35Body` (exact index loop, signed phcount, OOB read `oobNewArgs`, fallible keyword merge hook) |
+| `partial_dealloc` | 348-357 | `partialDealloc` + `PartialDeallocOrder` (weakref callbacks before field release) |
+| `partial_setvectorcall` | 575-587 | `partialSetVectorcall` + `dispatchVSlot` + `PartialSetvectorcallBody` |
+| `partial_call` | 592-675 | `partialCallC35` + `PartialCallC35Body` (phcount read before merge; re-entrant merge may replace fn/args/phcount; OOB `oobRead`) |
+| `keyobject_text_signature` | 949-952 | excluded `trivial:` (constant string, no branch) |
+| `keyobject_call` | 986-1004 | `parseKeyArgsC` + `keyobjectCallC` + `KeyobjectCallBody` (C parser messages, new key copies cmp, chaining) |
+| `_functools_cmp_to_key_impl` | 1050-1064 | `cmpToKeyC` + `CmpToKeyFactoryBody` (obj none, AttributeError object, callable factory) |
+| `_functools_reduce_impl` | 1088-1155 | `reduceC35` + `ReduceC35Body` (iter TypeError replacement, explicit initial/sentinel value, args tuple recycle ids, left fold for pure f) |
+| `lru_cache_new` | 1620-1692 | `lruCacheNewC` + `LruCacheNewBody` (typed truth test first, callable, maxsize None/index/other, OverflowError name) |
+| `lru_cache_unlink_list` | 1695-1704 | `lruUnlinkList` on `CRing` + `LruUnlinkListBody` |
+| `lru_cache_dealloc` | 1731-1742 | `lruCacheDealloc` + `LruCacheDeallocOrder` (weakref callbacks before refs) |
+| `lru_cache_call` | 1745-1751 | `lruCacheCallC` + `LruCacheCallBody` (mode dispatch to bounded/infinite/uncached) |
+| `cache_info` | 1770-1786 | `infoCFull` + `LruCacheInfoBody` (maxsize -1 -> None; constructor exception) |
+| `lru_cache_reduce` | 1815-1818 | `lruReduceAttr`/`lruReduceAttrs` + `LruReduceBody` |
+| `lru_cache_copy` / `lru_cache_deepcopy` | 1821-1830 | `lruCopy` + `LruCopyBody` (identity) |
+
+## Scope limits stated in the code
+
+- Allocation failures (`PyTuple_New`, `PyDict_Copy`, `PyObject_GC_New`, `PyLong`/`PyTuple_New`
+  in C bodies) are out of scope as elsewhere; the keyword merge in `partial_new`/`partial_call`
+  is a fallible hook (models `PyDict_Merge` and any re-entrant code), and unchecked reads past
+  argument tuples are the model errors `oobRead`/`oobNewArgs`.
+- `partial_new`/`partial_call`/`reduce` models are whole-body over all states including stale
+  `__setstate__` phcounts; the existing `PartialCallTwins`/`PartialNewTwins` theorems over
+  well-formed partials remain in place.
+- `lru_cache_unlink_list` is stated on the C ring cells (`CRing`), and `lru_cache_call` on the
+  wrapper kind chosen by `lru_cache_new`; `cache_info` calls the constructor hook.
+- `lru_cache_reduce` takes the attribute lookup as a hook; `lruReduceAttrs` states the value /
+  AttributeError for an attribute list.
+
+## Evidence
+
+- `lake build`: Build completed successfully (4726 jobs).
+- `lake env lean Audit.lean`: 6095 properties: 5286 proven, 711 refuted, 98 open, 0 failing.
+- `difftest/functools_rows_diff.py` (focused handler in `CoreLibs/Functools/Diff.lean`):
+  each of 12 families 50000/50000 agree on CPython 3.15.2 seed 1:
+  `placeholder`, `partial_new`, `partial_call`, `partial_setvectorcall`, `keyobject_call`,
+  `cmp_to_key`, `reduce`, `lru_new`, `cache_info`, `lru_call`, `lru_reduce_copy`,
+  `lru_dealloc`.
+- `python3 scripts/check_coverage.py`: exit 0.
+- `coverage/registry.tsv` regenerated: +14 entries.
+
+## Notes
+
+No Tharkun source changes: formalization coverage only. Tharkun models `functools.reduce`
+and `lru_cache`; the new `ReduceC35Body` and `LruCache*` properties are available as receipts.
