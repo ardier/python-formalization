@@ -1,0 +1,83 @@
+id: dictset-store-instance-attr-reentry
+title: "dict: store_instance_attr_lock_held publishes a dict with stale ma_used after a str-subclass name's __eq__ re-enters the instance and materializes obj.__dict__"
+priority: P2
+kind: reentrancy
+module: dictset
+files: [Objects/dictobject.c]
+functions: ["store_instance_attr_lock_held", "_PyObject_MaterializeManagedDict_LockHeld", "make_dict_from_instance_attributes", "_PyDict_SetItem_LockHeld"]
+summary: |
+  An instance with valid inline values and no materialized dict stores a new attribute whose name
+  is a str subclass. store_instance_attr_lock_held (:7390-7489) makes a dict d1 from the inline
+  values at :7435 but does not publish it until :7442, and calls _PyDict_SetItem_LockHeld(d1, name,
+  value) at :7437. The name's __eq__ (run by the lookup in that call) can read obj.__dict__:
+  _PyObject_MaterializeManagedDict_LockHeld (:7313-7332) makes a second dict d2 from the same
+  inline values and publishes it at :7329. Both dicts share the same ma_keys and ma_values, but
+  have separate ma_used fields. The callback's mutations through d2 (e.g. d2['a'] = 1) change the
+  shared keys/values without updating d1->ma_used. When __eq__ answers true, the store takes the
+  replace_value path (:2041), leaves d1->ma_used at its old value, and :7442 publishes d1 over d2.
+  len(c.__dict__) and list(c.__dict__) then see only the old entries, while `'a' in d`, d['a'] and
+  getattr(c, 'a') find the attributes added through d2. With __eq__ answering false the store takes
+  insert_combined_dict -> dictresize, which clears the shared embedded inline values
+  (:2229-2232); the d2 reference kept by the callback is left with its old ma_used and NULL values
+  and SIGSEGVs on repr.
+likelihood: |
+  Any code that sets an attribute with a str-subclass key whose __hash__/__eq__ touches the object
+  (for example an Enum/StrEnum member used as an attribute name, or a logging/descriptor __eq__
+  that inspects the instance) can hit it. The trigger needs the object to have no materialized
+  dict yet, so its inline values are valid; no threads or ctypes are needed.
+maybe_intended: |
+  No. ma_used is the dict's len and must equal its live entries; the code comment at :7433-7434
+  says the local dict is not published "so that no one else will see it", but a re-entrant callback
+  can still see the instance and materialize a second dict on the same inline values.
+reproducer: |
+  class C:
+      pass
+  c = C()
+  class K(str):
+      done = False
+      def __eq__(self, other):
+          if not K.done:
+              K.done = True
+              d = c.__dict__
+              d['a'] = 1
+              d['b'] = 2
+          return str.__eq__(self, other)
+      __hash__ = str.__hash__
+  c.x = 5
+  setattr(c, K('x'), 7)
+  d = c.__dict__
+  if (len(d) == 1 and list(d) == ['x'] and 'a' in d and d['a'] == 1
+          and getattr(c, 'a', None) == 1):
+      print('REPRODUCED dictset-store-instance-attr-reentry')
+expected: |
+  After setattr(c, K('x'), 7), c.__dict__ contains exactly the attributes it holds: len(d) equals
+  the number of entries `in` reports and getattr(c, 'a') returns. No crash.
+observed: |
+  python3 3.15.2: len(d) == 1, repr(d) == "{'x': 7}", list(d) == ['x'], but 'a' in d is True,
+  d['a'] == 1 and getattr(c, 'a') == 1 (and getattr(c, 'b') == 2). REPRODUCED.
+  A second variant where __eq__ returns False (so the store resizes d1 and clears the shared
+  inline values) leaves the callback's saved d2 with ma_used 3 and NULL value slots; repr(d2)
+  exits with SIGSEGV (-11). Main was not checked (vendor/cpython-main is not present on swsec01).
+promised_by: |
+  Doc/library/stdtypes.rst, dict: len(d) is the number of items in d; `key in d` and d[key] see
+  the same items. Data model: an instance's __dict__ holds its writable attributes.
+cause: |
+  Objects/dictobject.c:7432-7444 creates the local dict from the inline values, runs the store on
+  it (which can call Python code: __eq__ at :302-307 / :200-203), and publishes it unconditionally
+  at :7442 without re-checking obj->dict or reconciling ma_used with a dict the callback
+  materialized at :7313-7332 on the same ma_keys/ma_values. insertdict's replace_value path
+  (:2041) does not recompute ma_used, and insert_combined_dict's dictresize (:2200-2233) clears
+  the embedded inline values shared with the materialized dict.
+possible_fix: |
+  After _PyDict_SetItem_LockHeld returns, re-read the managed dict pointer; if a callback
+  materialized a dict while the store ran, store into that dict instead (or do not create the
+  local dict before the callback: materialize/publish first or hold the object lock in a way the
+  callback cannot observe a different dict). A dict published by the callback must never be
+  replaced by a second dict sharing the inline values.
+duplicates:
+  issues: []
+  queries: ["store_instance_attr_lock_held", "materialize managed dict reentrant", "str subclass __eq__ setattr __dict__", "inline values ma_used stale"]
+  bugforge: "not searched (no vendor/bugforge-results on swsec01)"
+lean:
+  property: PyLean.DictSet.StoreInstanceUsedConsistent
+  theorem: PyLean.DictSet.storeInstanceUsedConsistent_refuted

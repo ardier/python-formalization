@@ -317,9 +317,11 @@ only if `_PyDict_SetItem_LockHeld` on it succeeds (:7432-7444, its failure or th
 the answer); with a dict, the store goes to it. Otherwise the slot at the index. The unpublished dict
 of a failed store is dropped with whatever the store did to it: no reference to it exists for a
 `__hash__` or `__eq__` to reach, and a failing `_PyDict_SetItem_LockHeld` fails before it writes a
-value. Scope: the name's `__hash__` and `__eq__` (`P`) may raise, but act on that dict only; a
-callback that re-enters the instance itself (for example materializing `obj.__dict__` before :7442
-publishes this dict) is not expressible here (open entry `dict-store-instance-attr-reentry`). -/
+value. Scope: the name's `__hash__` and `__eq__` (`P`) may raise and act on the probed dict's body, which
+aliases the shared keys and inline values a re-entering callback mutates through a materialized
+`obj.__dict__`; that callback's effect on `ma_used` is not updated, and the refuted entry
+`dict-store-instance-attr-reentry` proves the published dict's `ma_used` can then disagree with its
+live entries. -/
 def storeInstanceAttr315 (cached : K → Option Int) (alloc : Py Unit) (tpName : String) (name : K)
     (value : Option V) : IM K V Unit := fun s =>
   let r : Py (Int × ObjSt K V) :=

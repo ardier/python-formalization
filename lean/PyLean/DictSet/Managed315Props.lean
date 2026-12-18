@@ -1447,21 +1447,81 @@ theorem storeInstanceSpec_proven : StoreInstanceSpec := by
         rw [hused', hx]
         cases s.inst.dict <;> rfl
 
-/-- A scope limit of the store, recorded as an open entry rather than proved. On the path for a name
-that is not an exact `str` (:7430-7444), `store_instance_attr_lock_held` makes a dict from the inline
-values, runs `_PyDict_SetItem_LockHeld` on it (the name's `__hash__`, and its `__eq__` against a shared
-key of equal hash), and only then publishes it in the managed dict pointer (:7442). Those callbacks
-are Python code and can reach the instance itself (for example by reading `obj.__dict__`, which
-materializes and publishes another dict on the same inline values). This proposition says the mirror
-can express that: some protocol, name and instance with no dict where a failing store leaves the
-instance changed. It does not hold of the model, whose `Proto` callbacks act on the dict being probed
-only (that dict is then dropped, `StoreInstanceSpec`), so re-entry into the instance is outside it.
-Expressing it needs callbacks with effects on `ObjSt`; what CPython then does was not investigated. -/
-def StoreInstanceReentry : Prop :=
-  ∃ (K V : Type) (_ : DecidableEq K) (P : Proto K (PyDict K V)) (cached : K → Option Int)
-    (alloc : Py Unit) (tpName : String) (name : K) (value : Option V) (s s' : ObjSt K V) (e : PyExc),
-    P.isStr name = false ∧ s.inst.dict = none ∧
-    storeInstanceAttr315 P cached alloc tpName name value s = (.error e, s') ∧ s'.inst ≠ s.inst
+/-- The invariant `len(d)` counts exactly the live entries of a dict: for a split dict, `ma_used`
+equals the number of non-NULL slots among its keys' entries; for a combined dict, it equals the
+number of live entries. `dictNext`, `repr`, `len` and the views rely on it; breaking it makes `len`
+disagree with membership and crashes `repr`. -/
+def UsedConsistent {K V : Type} (d : PyDict K V) : Prop :=
+  match d.body with
+  | .combined k => d.used = (liveEntries k).length
+  | .split k v => d.used = ((List.range k.nentries).filter fun i => (v.get i).isSome).length
+
+/-- The concrete re-entry protocol of the refutation: key `1` is `x`, key `2` is the str-subclass
+name `x` (same hash `1`, equal to `x`), and its `__eq__` materializes `obj.__dict__` (a second dict
+sharing the inline values) and adds `a` and `b` to it before answering true. In the model the
+aliasing of the two dicts' `ma_keys`/`ma_values` is the callback's change of the probed dict's body
+without changing its `ma_used`. -/
+def storeReentryKeys : Keys Nat Unit :=
+  { ident := 1, log2Size := 6, kind := .split, usable := 29,
+    indices := (List.replicate 64 DKIX_EMPTY).set 1 0,
+    entries := [some ⟨1, 1, ()⟩], version := 0 }
+
+def storeReentryValues : Values Nat :=
+  { values := (List.replicate 30 none).set 0 (some 5), order := [0], embedded := true, valid := true }
+
+def storeReentryState : ObjSt Nat Nat :=
+  { keys := storeReentryKeys, inst := { inlineV := storeReentryValues, dict := none }, nextDict := 1000 }
+
+def storeReentryAddAB (mp : PyDict Nat Nat) : PyDict Nat Nat :=
+  match mp.body with
+  | .split k v =>
+    let k' : Keys Nat Unit :=
+      { k with entries := k.entries ++ [some ⟨3, 1, ()⟩, some ⟨4, 1, ()⟩] }
+    let v' : Values Nat := (v.set 1 (some 1)).set 2 (some 2)
+    { mp with body := Body.split k' v' }
+  | .combined _ => mp
+
+def storeReentryProto : Proto Nat (PyDict Nat Nat) :=
+  { hash := fun _ => .ok 1
+    isStr := fun _ => false
+    isStrLike := fun _ => false
+    strEq := fun _ _ => false
+    reprStr := fun _ => "k"
+    repr := fun _ => .ok "k"
+    typeName := fun _ => "K"
+    eq := fun a b mp =>
+      if a = 1 ∧ b = 2 then (.ok true, storeReentryAddAB mp) else (.ok false, mp) }
+
+/-- `store_instance_attr_lock_held` keeps `ma_used` consistent with the live entries of the dict it
+publishes, for every key protocol, including a str-subclass name whose `__hash__` or `__eq__`
+re-enters the instance. In C the no-dict path (:7432-7444) makes a dict from the inline values, runs
+`_PyDict_SetItem_LockHeld` on it, and publishes it at :7442; a callback that reads `obj.__dict__`
+materializes a second dict sharing the same `ma_keys`/`ma_values` (:7313-7332), so its insertions
+change the keys and values the local dict sees without updating the local dict's `ma_used`. -/
+def StoreInstanceUsedConsistent : Prop :=
+  ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (cached : K → Option Int)
+    (alloc : Py Unit) (tpName : String) (name : K) (value : Option V) (s s' : ObjSt K V),
+    P.isStr name = false → s.inst.dict = none → s.inst.inlineV.valid = true →
+    storeInstanceAttr315 P cached alloc tpName name value s = (.ok (), s') →
+    ∀ d, s'.inst.dict = some d → UsedConsistent d
+
+theorem storeInstanceUsedConsistent_refuted : ¬ StoreInstanceUsedConsistent := by
+  intro h
+  let k' : Keys Nat Unit :=
+    { storeReentryKeys with
+      entries := storeReentryKeys.entries ++ [some ⟨3, 1, ()⟩, some ⟨4, 1, ()⟩] }
+  let v' : Values Nat := ((storeReentryValues.set 1 (some 1)).set 2 (some 2)).set 0 (some 7)
+  let d' : PyDict Nat Nat := { ident := 1000, used := 1, body := Body.split k' v', nextId := 2 }
+  let s' : ObjSt Nat Nat := { keys := k', inst := { inlineV := v', dict := some d' }, nextDict := 1001 }
+  have hst : storeInstanceAttr315 storeReentryProto (fun _ => none) (.ok ()) "C" 2 (some 7)
+      storeReentryState = (.ok (), s') := rfl
+  have hd : s'.inst.dict = some d' := rfl
+  have hlen : ((List.range k'.nentries).filter (fun i => (v'.get i).isSome)).length = 3 := by
+    decide +kernel
+  have hnc : ¬ UsedConsistent d' := by
+    simp [UsedConsistent, d', hlen]
+  exact hnc (h Nat Nat storeReentryProto (fun _ => none) (.ok () : Py Unit) "C" 2 (some 7)
+    storeReentryState s' rfl rfl rfl hst d' hd)
 
 /-! ## Replacing and clearing `__dict__` -/
 
