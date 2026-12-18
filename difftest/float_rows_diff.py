@@ -135,6 +135,10 @@ def gen_case(rng):
         s = s[:i] + rng.choice(["x", ".", "_", "0", "-", "e", "\x00", " ", "é"]) + s[i:]
     if rng.random() < 0.25:
         return {**m, "fn": "parse", "bytes": list(s.encode("utf-8"))}
+    if rng.random() < 0.1:
+        return {**m, "fn": "parse", "bytearray": list(s.encode("utf-8"))}
+    if rng.random() < 0.1:
+        return {**m, "fn": "parse", "other": rng.choice(["list", "object"])}
     return {**m, "fn": "parse", "cps": [ord(ch) for ch in s]}
 
 
@@ -148,7 +152,14 @@ def run_python(c):
     if fn == "f_round":
         return common.py_result(lambda: enc(round(x, c["n"])))
     if fn == "parse":
-        a = "".join(map(chr, c["cps"])) if "cps" in c else bytes(c["bytes"])
+        if "other" in c:
+            a = [] if c["other"] == "list" else object()
+        elif "bytearray" in c:
+            a = bytearray(c["bytearray"])
+        elif "cps" in c:
+            a = "".join(map(chr, c["cps"]))
+        else:
+            a = bytes(c["bytes"])
         return common.py_result(lambda: enc(float(a)))
     raise ValueError(fn)
 

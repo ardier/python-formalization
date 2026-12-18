@@ -143,8 +143,10 @@ their bytes, and `TypeError` for anything else. -/
 def fromStringO (v : FObj) : Py F64 :=
   match v.kind with
   | .str cps => PyFloat_FromString (.str cps)
-  | .bytes b | .bytearray b | .buffer b => PyFloat_FromString (.bytes b)
-  | _ => .error (.typeError s!"float() argument must be a string or a real number, not '{tpCut 200 v.tp}'")
+  | .bytes b => PyFloat_FromString (.bytes b)
+  | .bytearray b => PyFloat_FromString (.bytearray b)
+  | .buffer b => PyFloat_FromString (.buffer b)
+  | _ => PyFloat_FromString (.other v.tp)
 
 /-- `PyNumber_Float`, Objects/abstract.c:1602-1657. -/
 def numberFloat (warnErr : Bool) (o : FObj) : Py FRes :=

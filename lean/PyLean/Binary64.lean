@@ -601,30 +601,30 @@ def entries : List Entry := [
     source := "Comment at pystrtod.c:333-343; PEP 515"
     status := .proven, prop := ``UnderscoreRule, thm := some ``underscoreRule_proven },
   { id := "float-from-string-inner-body", pyFile := floatFile, pyFns := ["float_from_string_inner"]
-    statement := "For every buffer and length: after the leading-space skip an empty buffer raises ValueError; otherwise the buffer up to the last non-space byte is converted by PyOS_string_to_double (_PyOS_ascii_strtod: _Py_dg_strtod or the inf/nan fallback) and the result is that value when the conversion consumed exactly that prefix, else ValueError."
+    statement := "For every buffer and length: after the leading-space skip an empty buffer raises ValueError; otherwise the buffer up to the last non-space byte is converted by PyOS_string_to_double (_PyOS_ascii_strtod: _Py_dg_strtod or the inf/nan fallback) and the result is that value when the conversion consumed exactly that prefix, else ValueError. Concrete documented parses: '1.5' -> 1.5, ' 1 ' -> 1.0, 'inf'/'-inf'/'nan' -> the corresponding specials, and '1x', empty and all-space buffers raise ValueError."
     source := "floatobject.c:139-177 (whitespace :145-148, :156-159, conversion :164, end != last :165, error :171); pystrtod.c:92-113", status := .proven
     prop := ``FloatFromStringInnerBody, thm := some ``floatFromStringInnerBody_proven
-    notes := "The model of _Py_dg_strtod is Strtod.lean; its correct rounding is the separate open entry strtod-correctly-rounded on Python/dtoa.c." },
+    notes := "The model of _Py_dg_strtod is Strtod.lean; its correct rounding for all inputs is the separate open entry strtod-correctly-rounded on Python/dtoa.c. The model-fuel outcome is not a Python outcome and is not claimed." },
   { id := "float-from-string-body", pyFile := floatFile, pyFns := ["PyFloat_FromString"]
-    statement := "For every argument: a str is transformed by _PyUnicode_TransformDecimalAndSpaceToASCII and bytes/bytearray/buffers are used as they are, then _Py_string_to_number_with_underscores with float_from_string_inner is applied: no underscore passes the buffer unchanged, a misplaced underscore raises ValueError, and a valid underscore scan passes the copy with the underscores removed."
-    source := "floatobject.c:179-227; pystrtod.c:344-402 (underscores)", status := .proven
+    statement := "For every argument: a str is transformed by _PyUnicode_TransformDecimalAndSpaceToASCII, bytes/bytearray/buffers are used as they are, then _Py_string_to_number_with_underscores with float_from_string_inner is applied: no underscore passes the buffer unchanged, a misplaced underscore raises ValueError, and a valid underscore scan passes the copy with the underscores removed; any other object raises TypeError(\"float() argument must be a string or a real number, not '<tp_name %.200s>'\") with the type name cut at 200 UTF-8 bytes. Concrete clauses: '1_000' parses to 1000.0 as str or bytes, bytearray/buffer inputs parse, Unicode spaces transform, misplaced/trailing underscores raise ValueError, and list/object raise the dispatch TypeError."
+    source := "floatobject.c:179-227, :189-221; pystrtod.c:344-402 (underscores); Objects/unicodeobject.c:2623-2661", status := .proven
     prop := ``FromStringBody, thm := some ``fromStringBody_proven
-    notes := "The underscore rule itself is pystrtod-underscores; the inner conversion is float-from-string-inner-body." },
+    notes := "The underscore rule itself is pystrtod-underscores; the inner conversion is float-from-string-inner-body; the dispatch TypeError is now in this row's own property as well as float-from-string-dispatch." },
   { id := "float-repr-body", pyFile := floatFile, pyFns := ["float_repr"]
-    statement := "For every double, float_repr is PyOS_double_to_string(x, 'r', 0, Py_DTSF_ADD_DOT_0) rendered to ASCII (none exactly when the model returns none, which is MemoryError in C)."
+    statement := "For every double, float_repr is PyOS_double_to_string(x, 'r', 0, Py_DTSF_ADD_DOT_0) rendered to ASCII, with the documented special strings ('nan', 'inf', '-inf', '0.0', '-0.0'), '.0' on integral values (1.0 -> '1.0', 1e15 -> '1000000000000000.0'), exponent form from 1e16 ('1e+16'), and the shortest strings 0.1 -> '0.1', 1.5 -> '1.5'."
     source := "floatobject.c:338-354; pystrtod.c:1237-1308", status := .proven
     prop := ``FloatReprBody, thm := some ``floatReprBody_proven
-    notes := "The digits of _Py_dg_dtoa mode 0 are pinned to the model; their shortest-round-trip property is the separate open entry float-repr-roundtrip (dtoa-shortest-roundtrip, strtod-correctly-rounded)." },
+    notes := "The digits of _Py_dg_dtoa mode 0 are pinned to the model; the shortest-round-trip promise for every finite double is the separate open entry float-repr-roundtrip (dtoa-shortest-roundtrip, strtod-correctly-rounded). Concrete values checked against 3.15.2." },
   { id := "float-double-round-body", pyFile := floatFile, pyFns := ["double_round"]
-    statement := "For every double x and ndigits: double_round formats _Py_dg_dtoa(x, 3, ndigits) as [-]0<digits>e<decpt-buflen>, parses it with _Py_dg_strtod, raises OverflowError('rounded value too large to represent') when ERANGE is set and the result is >= 1, and returns the double otherwise."
+    statement := "For every double x and ndigits: double_round formats _Py_dg_dtoa(x, 3, ndigits) as [-]0<digits>e<decpt-buflen>, parses it with _Py_dg_strtod, raises OverflowError('rounded value too large to represent') when ERANGE is set and the result is >= 1, and returns the double otherwise. Concrete documented rounding: 1.5 at 0 -> 2.0, 2.5 at 0 -> 2.0 (half to even), 1.25 at 1 -> 1.2, 0.125 at 2 -> 0.12, 0.0 at 5 -> 0.0, and maxFinite at -308 raises the OverflowError."
     source := "floatobject.c:905-956 (_PY_SHORT_FLOAT_REPR == 1 version; pycore_pymath.h:197)", status := .proven
     prop := ``DoubleRoundBody, thm := some ``doubleRoundBody_proven
-    notes := "The model of mode 3 is Dtoa.lean; its correct rounding is the separate open entry dtoa-fixed-correct (and strtod-correctly-rounded)." },
+    notes := "The model of mode 3 is Dtoa.lean; nearest-multiple rounding for all inputs is the separate open entry dtoa-fixed-correct (and strtod-correctly-rounded). Concrete values checked against 3.15.2." },
   { id := "float-round-body", pyFile := floatFile, pyFns := ["float___round___impl"]
-    statement := "For every double x and ndigits clipped to Py_ssize_t: NaN and infinity return themselves, ndigits > 323 returns x, ndigits < -308 returns 0.0*x, and otherwise the result is double_round(x, ndigits)."
-    source := "floatobject.c:1041-1066 (NDIGITS_MAX 323, NDIGITS_MIN -308)", status := .proven
+    statement := "The whole float___round___impl body: ndigits=None rounds to the nearest integer half to even (float_round_int); an ndigits object runs PyNumber_AsSsize_t first (non-index TypeError, __index__ errors and int-subclass DeprecationWarning under an error filter, clipping to Py_ssize_t); then NaN and infinity return themselves, ndigits > 323 returns x, ndigits < -308 returns 0.0*x (the sign of x), and otherwise the result is double_round(x, ndigits). The clinic wrapper checks at most one argument (TypeError('__round__ expected at most 1 argument, got N')). Concrete half-even values: round(1.5)=2, round(2.5)=2, round(-0.5)=0, round(0.5)=0, round(1.5,0)=2.0, round(2.5,0)=2.0, round(1.25,1)=1.2, and round(1.5,'a') raises the ndigits TypeError."
+    source := "floatobject.c:1024-1066 (NDIGITS_MAX 323, NDIGITS_MIN -308); clinic/floatobject.c.h:94-107; abstract.c:1468-1510", status := .proven
     prop := ``FloatRoundBody, thm := some ``floatRoundBody_proven
-    notes := "The object conversion of ndigits is float-round-object; the rounding correctness of the None branch is the separate open entry float-round-half-even, and that of double_round is dtoa-fixed-correct." }
+    notes := "The object conversion of ndigits is now in this row's own property (FloatRoundObjSpec) as well as float-round-object; half-even rounding for every finite x is the separate open entry float-round-half-even, and nearest-multiple double_round for every input is dtoa-fixed-correct. Concrete values checked against 3.15.2." }
 ]
 
 end PyLean.Binary64

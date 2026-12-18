@@ -137,9 +137,15 @@ def runFloat (fn : String) (j : Json) : Except String Json := do
     | .error e => return encPy encStr (.error e)
   | "parse" =>
     let arg : StrArg :=
-      match j.getObjVal? "cps" with
-      | .ok _ => .str ((getNats j "cps").toOption.getD [])
-      | .error _ => .bytes ((getNats j "bytes").toOption.getD [])
+      match j.getObjVal? "other" with
+      | .ok v => .other ((v.getStr?).toOption.getD "object")
+      | .error _ =>
+        match j.getObjVal? "bytearray" with
+        | .ok _ => .bytearray ((getNats j "bytearray").toOption.getD [])
+        | .error _ =>
+          match j.getObjVal? "cps" with
+          | .ok _ => .str ((getNats j "cps").toOption.getD [])
+          | .error _ => .bytes ((getNats j "bytes").toOption.getD [])
     return encPy encF (PyFloat_FromString arg)
   | "getformat" => return encPy toJson (float_getformat (← getStr j "t"))
   | "asdouble" => return encPy encF (PyFloat_AsDouble (← v))

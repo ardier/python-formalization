@@ -581,20 +581,34 @@ where
         | some d => (48 + d) :: go rest
         | none => [63]
 
-/-- The string-like arguments of `PyFloat_FromString`. -/
+/-- The arguments of `PyFloat_FromString`, by the C dispatch (:189-221): a `str` (code
+points), `bytes`, `bytearray`, any other buffer (its bytes), or any other object with its
+`tp_name`. -/
 inductive StrArg where
   /-- A `str`, by code points. -/
   | str (cps : List Nat)
-  /-- `bytes`, `bytearray`, or any other buffer. -/
+  /-- `bytes`. -/
   | bytes (b : List Nat)
+  /-- `bytearray`. -/
+  | bytearray (b : List Nat)
+  /-- Any other buffer (`PyObject_GetBuffer` succeeds), by its bytes. -/
+  | buffer (b : List Nat)
+  /-- Any other object, by its `tp_name` (the `TypeError` dispatch default :213-217). -/
+  | other (tp : String)
   deriving DecidableEq, Repr
 
-/-- `PyFloat_FromString`, floatobject.c:179-227. -/
+/-- `PyFloat_FromString`, floatobject.c:179-227: a str through
+`_PyUnicode_TransformDecimalAndSpaceToASCII`; bytes, bytearray and any other buffer as
+their bytes, each through `_Py_string_to_number_with_underscores` with
+`float_from_string_inner`; anything else raises `TypeError("float() argument must be a
+string or a real number, not '%.200s'")` with `tp_name` cut at 200 UTF-8 bytes. -/
 def PyFloat_FromString (v : StrArg) : Py F64 :=
-  let s := match v with
-    | .str cps => transformDecimalAndSpace cps
-    | .bytes b => b
-  _Py_string_to_number_with_underscores s "float" float_from_string_inner
+  match v with
+  | .str cps => _Py_string_to_number_with_underscores (transformDecimalAndSpace cps) "float"
+      float_from_string_inner
+  | .bytes b | .bytearray b | .buffer b =>
+    _Py_string_to_number_with_underscores b "float" float_from_string_inner
+  | .other tp => .error (.typeError s!"float() argument must be a string or a real number, not '{tpCut 200 tp}'")
 
 /-- `float_new_impl`, floatobject.c:1566-1585, for no argument and for numbers. -/
 def float_new_number (x : Option Obj) : Py F64 :=
