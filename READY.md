@@ -94,3 +94,38 @@ tiers are in `tools/qwen-pf/queue.tsv` (Qwen's queue):
 - Not checked: `run.sh` itself (it starts Qwen; the manager runs it). The acceptance trusts the model's
   `row_diff.py` to test the row honestly (>= 10,000 cases of its fn is the only floor): the independent review
   must read it.
+
+## Round 2: rows written by Qwen and accepted by tools/qwen-pf/accept.sh (listed 18 Dec 10:56)
+
+Totals on this branch (coverage/methods/Python__bltinmodule.c.tsv): 70 rows, 35 modelled (1 before + 7 round 1 + 27 below), 6 excluded, 29 todo.
+accept.sh machine-checks: build, Audit.lean 0 failing, proofs with no forbidden token, difftest 50,000 (seed 1) + 20,000 (seed 2) cases agreeing with CPython 3.15.2, coverage row -> modelled. The MIRROR item (C body faithfully mirrored, line citations) is not machine-checked: it is left to the independent review.
+
+| row | Lean file | proven statements | mirror | property | proven | difftest | tsv |
+|---|---|---|---|---|---|---|---|
+| builtin_callable (dry run: packet written by hand, 16 Dec) | `Bltin/Rows/Callable.lean` | callableValue_proven, callBuiltin_callable | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_repr | `Bltin/Rows/Repr.lean` | reprValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_ascii | `Bltin/Rows/Ascii.lean` | asciiValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_hash | `Bltin/Rows/Hash.lean` | hashValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_id_impl | `Bltin/Rows/IdImpl.lean` | idValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_format_impl | `Bltin/Rows/FormatImpl.lean` | formatValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_divmod_impl | `Bltin/Rows/DivmodImpl.lean` | divmodValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_pow_impl | `Bltin/Rows/PowImpl.lean` | powValue_proven, powArgs_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_hasattr_impl | `Bltin/Rows/HasattrImpl.lean` | hasattrValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_getattr | `Bltin/Rows/Getattr.lean` | getattrValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_setattr_impl | `Bltin/Rows/SetattrImpl.lean` | setattrIsAssignment_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_delattr_impl | `Bltin/Rows/DelattrImpl.lean` | delattrIsDelete_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_iter | `Bltin/Rows/Iter.lean` | getD_push_last, getD_push_of_lt, iterValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_next | `Bltin/Rows/Next.lean` | nextValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_isinstance_impl | `Bltin/Rows/IsinstanceImpl.lean` | isinstanceValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_bin | `Bltin/Rows/Bin.lean` | longFormat_two, binValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_issubclass_impl | `Bltin/Rows/IssubclassImpl.lean` | issubclassValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_oct | `Bltin/Rows/Oct.lean` | longFormat_eight, octValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_hex | `Bltin/Rows/Hex.lean` | longFormat_sixteen, hexValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_round_impl | `Bltin/Rows/RoundImpl.lean` | roundValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_all | `Bltin/Rows/All.lean` | allValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| builtin_any | `Bltin/Rows/Any.lean` | anyValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| cs_add | `Bltin/Rows/CsAdd.lean` | csAddValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| cs_to_double | `Bltin/Rows/CsToDouble.lean` | csToDoubleValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| filter_new | `Bltin/Rows/FilterNew.lean` | getD_push_last, getD_push_of_lt, filterNewValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| filter_vectorcall | `Bltin/Rows/FilterVectorcall.lean` | getD_push_last, getD_push_of_lt, filterVectorcallValue_proven | review | yes | yes | yes (50k+20k) | modelled |
+| cs_from_double | `Bltin/Rows/CsFromDouble.lean` | csFromDoubleValue_proven | review | yes | yes | yes (50k+20k) | modelled |
