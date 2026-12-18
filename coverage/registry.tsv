@@ -6033,6 +6033,7 @@ bltin-any-value	proven	Python/bltinmodule.c	builtin_any
 bltin-ascii-value	proven	Python/bltinmodule.c	builtin_ascii
 bltin-bin-value	proven	Python/bltinmodule.c	builtin_bin
 bltin-callable-value	proven	Python/bltinmodule.c	builtin_callable
+bltin-cs-add-value	proven	Python/bltinmodule.c	cs_add
 bltin-delattr-impl	proven	Python/bltinmodule.c	builtin_delattr_impl
 bltin-divmod-impl-value	proven	Python/bltinmodule.c	builtin_divmod_impl
 bltin-format-impl-value	proven	Python/bltinmodule.c	builtin_format_impl
