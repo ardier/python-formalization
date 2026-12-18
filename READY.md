@@ -1,6 +1,6 @@
 # Objects/listobject.c: round 4 (TM-0666)
 
-Branch `tharkun/contrib-listobject` from upstream main `aeb5f5a2` (head to fill).
+Branch `tharkun/contrib-listobject` from upstream main `aeb5f5a2` (head `425f9a22`).
 Settles all 5 todo rows of `Objects/listobject.c`: 4 modelled, 1 excluded.
 
 ## Rows settled
