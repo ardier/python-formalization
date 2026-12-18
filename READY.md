@@ -61,3 +61,32 @@ New file `lean/PyLean/CoreLibs/Functools/Rows.lean`; difftest handlers in
 
 No Tharkun source changes: formalization coverage only. Tharkun models `functools.reduce`
 and `lru_cache`; the new `ReduceC35Body` and `LruCache*` properties are available as receipts.
+
+## Round 4 mirror-review fixes (commit f07e7613)
+
+The independent DeepSeek review flagged 5 of the 17 modelled rows HOLLOW; all 5 are fixed on
+`tharkun/contrib-functoolsmodule` (head `f07e7613`):
+
+- `partial_setvectorcall`: `fnVectorcall` models `PyVectorcall_Function(pto->fn)` structurally
+  (base callables by their slot, bound methods non-NULL, not-callable/partial cases);
+  `partialSetVectorcall vcBase func` tests `func` and `PartialSetvectorcallBody` links the slot
+  to dispatch and proves the well-formed-partial agreement (`partialVectorcall_spec`).
+- `partial_new`: `partialNewC35` takes `Option (Fn α)` and raises `TypeError("type 'partial'
+  takes at least one argument")` for an empty args tuple (:168-172); `PObjC` carries the
+  `tp_alloc` type `override` (:226), `placeholder` (:231) and `vectorcall` (:320); citations
+  fixed (:280-283, :295-313).
+- `lru_cache_call`: `LruSelfC` carries the wrapper field `lru_cache_new` stores; `lruCacheCallC`
+  calls that wrapper on self; `LruCacheCallBody` quantifies over `lru_cache_newC` results and
+  states each mode's wrapper result/state/misses.
+- `_functools_reduce_impl`: `reduceC35` now interleaves a fallible `RawNext`/`pyIterNext` pull
+  (StopIteration cleared to end, other errors propagate) with the callback over a state `σ` that
+  the callback mutates (next pull sees it); `TupleMeta`/`tupleRecycle` model `_PyTuple_Recycle`
+  (hash cache reset, GC re-tracking) and `ReduceC35Body` states the interleaving, recycle and
+  unique-flag/id behaviour; GetIter citation :1097-1103.
+- `lru_cache_reduce`: `LruReduceBody` covers every attribute list, present or absent, including
+  the exact `AttributeError("'functools._lru_cache_wrapper' object has no attribute
+  '__qualname__'")` for the missing lookup (:1817).
+
+Evidence: `lake build` 4726 jobs OK; Audit 6095 properties: 5286 proven, 711 refuted, 98 open,
+0 failing; `check_coverage.py` rc 0; focused difftest each of the 5 families 50000/50000 agree
+on CPython 3.15.2 seed 1.
