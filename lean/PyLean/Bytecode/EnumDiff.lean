@@ -116,9 +116,12 @@ def runRevNew (j : Json) : Except String Json := do
     | _ => "Obj"
   let ty : String := if kind == "subclass_reversed" then "R" else "reversed"
   let E : RevEnv Unit String :=
-    { lookupSpecial := lookup, callNoArgs := call, isSequence := isSeq, seqSize := size,
-      getitem := fun _ _ s => (s, .error (.indexError "out")), tpName := tpName,
-      stops := fun _ => false }
+    { lookupSpecial := lookup, callNoArgs := call, isSequence := isSeq,
+      seqSize := fun _ ro s => let (s', r) := size "" s; (s', ro, r),
+      getitem := fun _ _ ro s =>
+        (s, ro, .error ⟨.indexError "out",
+          ["IndexError", "LookupError", "Exception", "BaseException", "object"]⟩),
+      tpName := tpName }
   let (_, res) := reversedNew E ty seqtok ()
   pure (encPy encNewRes res)
 
@@ -135,22 +138,27 @@ def runRevVectorcall (j : Json) : Except String Json := do
     { lookupSpecial := fun _ _ => ((), .ok .absent)
       callNoArgs := fun _ _ => ((), .ok "unexpected")
       isSequence := fun _ => true
-      seqSize := fun _ _ => ((), .ok n)
-      getitem := fun _ _ s => (s, .error (.indexError "out"))
-      tpName := fun _ => "S"
-      stops := fun _ => false }
+      seqSize := fun _ ro _ => ((), ro, .ok n)
+      getitem := fun _ _ ro s =>
+        (s, ro, .error ⟨.indexError "out",
+          ["IndexError", "LookupError", "Exception", "BaseException", "object"]⟩)
+      tpName := fun _ => "S" }
   let args := List.replicate nargs "seq"
   let (_, res) := reversedVectorcall E "reversed" args kws ()
   pure (encPy encNewRes res)
 
-/-- An outcome of a `__getitem__` step from the `rev_next` script. -/
-def scriptOutcome (v : Json) : Except String (Unit × Py String) := do
+/-- An outcome of a `__getitem__` step from the `rev_next` script: a value, or an
+exception with its class MRO. -/
+def scriptOutcome (v : Json) : Except String (Unit × RevGet String) := do
   match v.getInt? with
   | .ok i => pure ((), .ok (toString i))
   | .error _ => do
     let cls ← getStr v "exc"
     let msg ← getStr v "msg"
-    pure ((), .error (.named cls msg))
+    let mro ← match v.getObjVal? "mro" with
+      | .ok (.arr a) => a.toList.mapM (·.getStr?)
+      | _ => pure ["Exception", "BaseException", "object"]
+    pure ((), .error ⟨.named cls msg, mro⟩)
 
 def encPyArr (r : Py (Option String)) : Json :=
   match r with
@@ -164,26 +172,21 @@ def runRevNext (j : Json) : Except String Json := do
   let script ← (← field j "script").getArr?
   let outcomes ← script.toList.mapM scriptOutcome
   let ops ← (← field j "ops").getArr?
-  let stopsFor (cls : String) : Bool := cls == "IndexError" || cls == "StopIteration" || cls == "MyIndexError"
-  let getitem : String → Int → Unit → Unit × Py String := fun _ i s =>
-    if i < 0 then (s, .error (.indexError "out")) else
+  let idxMro := ["IndexError", "LookupError", "Exception", "BaseException", "object"]
+  let getitem : String → Int → RevObj String → Unit → Unit × RevObj String × RevGet String :=
+    fun _ i ro s =>
+    if i < 0 then (s, ro, .error ⟨.indexError "out", idxMro⟩) else
     match outcomes[i.toNat]? with
-    | none => (s, .error (.indexError "out"))
-    | some (s', .ok v) => (s', .ok v)
-    | some (s', .error e) => (s', .error e)
-  let stops : PyExc → Bool := fun e =>
-    match e with
-    | .indexError _ | .stopIteration => true
-    | .named cls _ => stopsFor cls
-    | _ => false
+    | none => (s, ro, .error ⟨.indexError "out", idxMro⟩)
+    | some (s', .ok v) => (s', ro, .ok v)
+    | some (s', .error e) => (s', ro, .error e)
   let E : RevEnv Unit String :=
     { lookupSpecial := fun _ _ => ((), .ok .absent)
       callNoArgs := fun _ _ => ((), .ok "unexpected")
       isSequence := fun _ => true
-      seqSize := fun _ _ => ((), .ok n)
+      seqSize := fun _ ro _ => ((), ro, .ok n)
       getitem := getitem
-      tpName := fun _ => "S"
-      stops := stops }
+      tpName := fun _ => "S" }
   let mut ro : RevObj String := { ty := "reversed", index := (n : Int) - 1, seq := some "seq" }
   let mut out : Array Json := #[]
   for op in ops do
@@ -233,16 +236,15 @@ def runRevLen (j : Json) : Except String Json := do
   let idx ← match j.getObjVal? "idx" with
     | .ok v => v.getInt?
     | .error _ => pure 0
-  let size : String → Nat → Nat × Py Nat := fun _ calls =>
-    (calls + 1, lenOutcome mode k exc msg)
   let E : RevEnv Nat String :=
     { lookupSpecial := fun _ _ => (0, .ok .absent)
       callNoArgs := fun _ _ => (0, .ok "unexpected")
       isSequence := fun _ => true
-      seqSize := size
-      getitem := fun _ _ s => (s, .error (.indexError "out"))
-      tpName := fun _ => "S"
-      stops := fun _ => false }
+      seqSize := fun _ ro calls => (calls + 1, ro, lenOutcome mode k exc msg)
+      getitem := fun _ _ ro s =>
+        (s, ro, .error ⟨.indexError "out",
+          ["IndexError", "LookupError", "Exception", "BaseException", "object"]⟩)
+      tpName := fun _ => "S" }
   let ro : RevObj String :=
     match rokind with
     | "empty_seq" => { ty := "reversed", index := -1, seq := some "seq" }
@@ -285,16 +287,15 @@ def runRevSetstate (j : Json) : Except String Json := do
   let msg ← match j.getObjVal? "msg" with
     | .ok v => v.getStr?
     | .error _ => pure "len"
-  let size : String → Nat → Nat × Py Nat := fun _ calls =>
-    (calls + 1, lenOutcome lenmode k exc msg)
   let E : RevEnv Nat String :=
     { lookupSpecial := fun _ _ => (0, .ok .absent)
       callNoArgs := fun _ _ => (0, .ok "unexpected")
       isSequence := fun _ => true
-      seqSize := size
-      getitem := fun _ _ s => (s, .error (.indexError "out"))
-      tpName := fun _ => "S"
-      stops := fun _ => false }
+      seqSize := fun _ ro calls => (calls + 1, ro, lenOutcome lenmode k exc msg)
+      getitem := fun _ _ ro s =>
+        (s, ro, .error ⟨.indexError "out",
+          ["IndexError", "LookupError", "Exception", "BaseException", "object"]⟩)
+      tpName := fun _ => "S" }
   let ro : RevObj String :=
     match rokind with
     | "empty" => { ty := "reversed", index := -1, seq := some "seq" }

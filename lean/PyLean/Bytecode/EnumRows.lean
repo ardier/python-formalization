@@ -233,6 +233,23 @@ inductive RevNewRes (α : Type) where
   | other (v : α)
   deriving Repr
 
+/-- An exception raised by a sequence callback together with its class's MRO (most derived
+first), so `PyErr_ExceptionMatches` is the subclass test (Done(IndexError) clears, a class
+named FakeIndexError that inherits Exception does not). -/
+structure RevExc where
+  exc : PyExc
+  mro : List String
+
+/-- `PyErr_ExceptionMatches(PyExc_IndexError) || PyErr_ExceptionMatches(PyExc_StopIteration)`
+(`Objects/enumobject.c:455-457`): true iff `IndexError` or `StopIteration` is in the MRO. -/
+def RevExc.stops (e : RevExc) : Bool :=
+  e.mro.contains "IndexError" || e.mro.contains "StopIteration"
+
+/-- A `PySequence_GetItem` outcome: a value, or an exception with its class MRO. -/
+inductive RevGet (α : Type) where
+  | ok (v : α)
+  | error (e : RevExc)
+
 /-- What `reversed_new_impl`, `reversed_next`, `reversed_len` and
 `reversed_setstate` call out to. -/
 structure RevEnv (σ α : Type) where
@@ -242,16 +259,17 @@ structure RevEnv (σ α : Type) where
   callNoArgs : α → σ → σ × Py α
   /-- `PySequence_Check(seq)`, Objects/abstract.c:1681-1687. -/
   isSequence : α → Bool
-  /-- `PySequence_Size(seq)`, Objects/abstract.c:1689-1710: `ok n` is `n ≥ 0`,
-  `error e` the `-1` return with `e` set (a `__len__` that raises, returns a
+  /-- `PySequence_Size(seq)`, Objects/abstract.c:1689-1710, with the iterator visible (a
+  `__len__` callback can re-enter the same `reversedobject`, e.g. exhaust it): `ok n` is
+  `n ≥ 0`, `error e` the `-1` return with `e` set (a `__len__` that raises, returns a
   negative int or a non-int). -/
-  seqSize : α → σ → σ × Py Nat
-  /-- `PySequence_GetItem(seq, index)`, Objects/abstract.c:1841-1867. -/
-  getitem : α → Int → σ → σ × Py α
+  seqSize : α → RevObj α → σ → σ × RevObj α × Py Nat
+  /-- `PySequence_GetItem(seq, index)`, Objects/abstract.c:1841-1867, with the iterator
+  visible (a `__getitem__` callback can call `next(ro)` or `ro.__setstate__` on the same
+  object); errors carry the class MRO for the `IndexError`/`StopIteration` test. -/
+  getitem : α → Int → RevObj α → σ → σ × RevObj α × RevGet α
   /-- `Py_TYPE(o)->tp_name`. -/
   tpName : α → String
-  /-- `PyErr_ExceptionMatches(PyExc_IndexError) || PyErr_ExceptionMatches(PyExc_StopIteration)`. -/
-  stops : PyExc → Bool
 
 /-- `%.200s` of `tp_name` in `PyUnicode_FromFormat` (as `cellReprKind`). -/
 def cut200 (s : String) : String := String.ofList (truncUtf8 200 s.toList)
@@ -275,9 +293,9 @@ def reversedNew {σ α : Type} (E : RevEnv σ α) (ty seq : α) (s : σ) :
     | (s'', .ok v) => (s'', .ok (.other v))
   | (s', .ok .absent) =>
     if E.isSequence seq then
-      match E.seqSize seq s' with
-      | (s'', .error e) => (s'', .error e)
-      | (s'', .ok n) => (s'', .ok (.made ⟨ty, (n : Int) - 1, some seq⟩))
+      match E.seqSize seq ⟨ty, -1, some seq⟩ s' with
+      | (s'', _, .error e) => (s'', .error e)
+      | (s'', _, .ok n) => (s'', .ok (.made ⟨ty, (n : Int) - 1, some seq⟩))
     else (s', .error (notReversible E seq))
 
 def ReversedNewSpec : Prop :=
@@ -295,9 +313,9 @@ def ReversedNewSpec : Prop :=
       (E.isSequence seq = false →
         reversedNew E ty seq s = (s1, .error (notReversible E seq))) ∧
       (E.isSequence seq = true →
-        (∀ s2 e, E.seqSize seq s1 = (s2, .error e) →
+        (∀ s2 ro2 e, E.seqSize seq ⟨ty, -1, some seq⟩ s1 = (s2, ro2, .error e) →
           reversedNew E ty seq s = (s2, .error e)) ∧
-        (∀ s2 n, E.seqSize seq s1 = (s2, .ok n) →
+        (∀ s2 ro2 n, E.seqSize seq ⟨ty, -1, some seq⟩ s1 = (s2, ro2, .ok n) →
           reversedNew E ty seq s = (s2, .ok (.made ⟨ty, (n : Int) - 1, some seq⟩)))))
 
 theorem reversedNewSpec_proven : ReversedNewSpec := by
@@ -319,9 +337,9 @@ theorem reversedNewSpec_proven : ReversedNewSpec := by
       simp [reversedNew, h, hs]
     · intro hs
       constructor
-      · intro s2 e h2
+      · intro s2 ro2 e h2
         simp [reversedNew, h, hs, h2]
-      · intro s2 n h2
+      · intro s2 ro2 n h2
         simp [reversedNew, h, hs, h2]
 
 /-- `reversed_vectorcall`, enumobject.c:410-423: `_PyArg_NoKwnames("reversed")`
@@ -373,9 +391,12 @@ theorem reversedVectorcallSpec_proven : ReversedVectorcallSpec := by
 /-! ## `reversed_next` (:443-464) -/
 
 /-- `reversed_next`, enumobject.c:443-464: with `index >= 0`, `PySequence_GetItem(seq,
-index)`; success stores `index - 1` and returns the item; `IndexError`/`StopIteration`
-are cleared; then `index = -1`, `Py_CLEAR(seq)` and `NULL` (a `SystemError` if the
-released state is reached with `seq == NULL`, `null_error`, Objects/abstract.c:31-37). -/
+index)` (the callback sees `ro` and may mutate it: a nested `next(ro)` or
+`ro.__setstate__` is left in `ro2`); success stores the local `index - 1` into `ro2` and
+returns the item (leaving whatever `ro2.seq` the callback left, e.g. NULL after a nested
+exhaustion); `IndexError`/`StopIteration` subclasses are cleared; then `index = -1`,
+`Py_CLEAR(seq)` and `NULL` (a `SystemError` if the released state is reached with
+`seq == NULL`, `null_error`, Objects/abstract.c:31-37). -/
 def reversedNext {σ α : Type} (E : RevEnv σ α) (ro : RevObj α) (s : σ) :
     σ × RevObj α × Py (Option α) :=
   if ro.index ≥ 0 then
@@ -383,13 +404,13 @@ def reversedNext {σ α : Type} (E : RevEnv σ α) (ro : RevObj α) (s : σ) :
     | none => (s, { ro with index := -1, seq := none },
         .error (.named "SystemError" "null argument to internal routine"))
     | some seq =>
-      match E.getitem seq ro.index s with
-      | (s', .ok v) => (s', { ro with index := ro.index - 1 }, .ok (some v))
-      | (s', .error e) =>
-        if E.stops e then
-          (s', { ro with index := -1, seq := none }, .ok none)
+      match E.getitem seq ro.index ro s with
+      | (s', ro2, .ok v) => (s', { ro2 with index := ro.index - 1 }, .ok (some v))
+      | (s', ro2, .error e) =>
+        if e.stops then
+          (s', { ro2 with index := -1, seq := none }, .ok none)
         else
-          (s', { ro with index := -1, seq := none }, .error e)
+          (s', { ro2 with index := -1, seq := none }, .error e.exc)
   else (s, { ro with index := -1, seq := none }, .ok none)
 
 def ReversedNextSpec : Prop :=
@@ -397,32 +418,57 @@ def ReversedNextSpec : Prop :=
     (ro.index ≥ 0 → ro.seq = none →
       reversedNext E ro s = (s, { ro with index := -1, seq := none },
         .error (.named "SystemError" "null argument to internal routine"))) ∧
-    (∀ seq v s', ro.index ≥ 0 → ro.seq = some seq →
-      E.getitem seq ro.index s = (s', .ok v) →
-      reversedNext E ro s = (s', { ro with index := ro.index - 1 }, .ok (some v))) ∧
-    (∀ seq e s', ro.index ≥ 0 → ro.seq = some seq →
-      E.getitem seq ro.index s = (s', .error e) → E.stops e = true →
-      reversedNext E ro s = (s', { ro with index := -1, seq := none }, .ok none)) ∧
-    (∀ seq e s', ro.index ≥ 0 → ro.seq = some seq →
-      E.getitem seq ro.index s = (s', .error e) → E.stops e = false →
-      reversedNext E ro s = (s', { ro with index := -1, seq := none }, .error e)) ∧
+    (∀ (seq : α) (ro2 : RevObj α) (v : α) (s' : σ), ro.index ≥ 0 → ro.seq = some seq →
+      E.getitem seq ro.index ro s = (s', ro2, .ok v) →
+      reversedNext E ro s = (s', { ro2 with index := ro.index - 1 }, .ok (some v))) ∧
+    (∀ (seq : α) (ro2 : RevObj α) (e : RevExc) (s' : σ), ro.index ≥ 0 → ro.seq = some seq →
+      E.getitem seq ro.index ro s = (s', ro2, .error e) → e.stops = true →
+      reversedNext E ro s = (s', { ro2 with index := -1, seq := none }, .ok none)) ∧
+    (∀ (seq : α) (ro2 : RevObj α) (e : RevExc) (s' : σ), ro.index ≥ 0 → ro.seq = some seq →
+      E.getitem seq ro.index ro s = (s', ro2, .error e) → e.stops = false →
+      reversedNext E ro s = (s', { ro2 with index := -1, seq := none }, .error e.exc)) ∧
     (ro.index < 0 →
-      reversedNext E ro s = (s, { ro with index := -1, seq := none }, .ok none))
+      reversedNext E ro s = (s, { ro with index := -1, seq := none }, .ok none)) ∧
+    -- the subclass test is the MRO, not the name: Done(IndexError) is cleared,
+    -- FakeIndexError(Exception) propagates
+    (∀ (seq : α) (ro2 : RevObj α) (s' : σ), ro.index ≥ 0 → ro.seq = some seq →
+      E.getitem seq ro.index ro s =
+        (s', ro2, .error ⟨.named "Done" "x",
+          ["Done", "IndexError", "Exception", "BaseException", "object"]⟩) →
+      reversedNext E ro s = (s', { ro2 with index := -1, seq := none }, .ok none)) ∧
+    (∀ (seq : α) (ro2 : RevObj α) (s' : σ), ro.index ≥ 0 → ro.seq = some seq →
+      E.getitem seq ro.index ro s =
+        (s', ro2, .error ⟨.named "FakeIndexError" "x",
+          ["FakeIndexError", "Exception", "BaseException", "object"]⟩) →
+      reversedNext E ro s =
+        (s', { ro2 with index := -1, seq := none }, .error (.named "FakeIndexError" "x"))) ∧
+    -- a reentrant __getitem__ that exhausts the same iterator: success still stores the
+    -- old index - 1 with seq cleared (the next call is the NULL-seq SystemError)
+    (∀ (seq : α) (ro2 : RevObj α) (v : α) (s' : σ), ro.index ≥ 0 → ro.seq = some seq →
+      E.getitem seq ro.index ro s = (s', { ro2 with index := -1, seq := none }, .ok v) →
+      reversedNext E ro s =
+        (s', { ro2 with index := ro.index - 1, seq := none }, .ok (some v)))
 
 theorem reversedNextSpec_proven : ReversedNextSpec := by
   intro σ α E ro s
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hi hs
     simp [reversedNext, hi, hs]
-  · intro seq v s' hi hs hg
+  · intro seq ro2 v s' hi hs hg
     simp [reversedNext, hi, hs, hg]
-  · intro seq e s' hi hs hg hst
+  · intro seq ro2 e s' hi hs hg hst
     simp [reversedNext, hi, hs, hg, hst]
-  · intro seq e s' hi hs hg hst
+  · intro seq ro2 e s' hi hs hg hst
     simp [reversedNext, hi, hs, hg, hst]
   · intro hi
     have hnot : ¬ (ro.index ≥ 0) := by omega
     simp [reversedNext, hnot]
+  · intro seq ro2 s' hi hs hg
+    simp [reversedNext, hi, hs, hg, RevExc.stops]
+  · intro seq ro2 s' hi hs hg
+    simp [reversedNext, hi, hs, hg, RevExc.stops]
+  · intro seq ro2 v s' hi hs hg
+    simp [reversedNext, hi, hs, hg]
 
 /-! ## `reversed_len` (:467-481) -/
 
@@ -436,9 +482,9 @@ def reversedLen {σ α : Type} (E : RevEnv σ α) (ro : RevObj α) (s : σ) :
     match ro.seq with
     | none => (s, .error (.named "SystemError" "null argument to internal routine"))
     | some seq =>
-      match E.seqSize seq s with
-      | (s', .error e) => (s', .error e)
-      | (s', .ok n) =>
+      match E.seqSize seq ro s with
+      | (s', _, .error e) => (s', .error e)
+      | (s', _, .ok n) =>
         let position := ro.index + 1
         (s', .ok (if (n : Int) < position then 0 else position))
 
@@ -447,14 +493,14 @@ def ReversedLenSpec : Prop :=
     (ro.index = -1 → reversedLen E ro s = (s, .ok 0)) ∧
     (ro.index ≠ -1 → ro.seq = none →
       reversedLen E ro s = (s, .error (.named "SystemError" "null argument to internal routine"))) ∧
-    (∀ seq s' e, ro.index ≠ -1 → ro.seq = some seq →
-      E.seqSize seq s = (s', .error e) → reversedLen E ro s = (s', .error e)) ∧
-    (∀ seq s' n, ro.index ≠ -1 → ro.seq = some seq →
-      E.seqSize seq s = (s', .ok n) →
+    (∀ (seq : α) (ro2 : RevObj α) (s' : σ) (e : PyExc), ro.index ≠ -1 → ro.seq = some seq →
+      E.seqSize seq ro s = (s', ro2, .error e) → reversedLen E ro s = (s', .error e)) ∧
+    (∀ (seq : α) (ro2 : RevObj α) (s' : σ) (n : Nat), ro.index ≠ -1 → ro.seq = some seq →
+      E.seqSize seq ro s = (s', ro2, .ok n) →
       reversedLen E ro s =
         (s', .ok (if (n : Int) < ro.index + 1 then 0 else ro.index + 1))) ∧
-    (∀ seq v s' n, ro.index ≠ -1 → ro.seq = some seq → ro.index ≥ -1 →
-      E.seqSize seq s = (s', .ok n) →
+    (∀ (seq : α) (ro2 : RevObj α) (v : Int) (s' : σ) (n : Nat), ro.index ≠ -1 → ro.seq = some seq → ro.index ≥ -1 →
+      E.seqSize seq ro s = (s', ro2, .ok n) →
       reversedLen E ro s = (s', .ok v) → 0 ≤ v ∧ v ≤ (n : Int))
 
 theorem reversedLenSpec_proven : ReversedLenSpec := by
@@ -464,11 +510,11 @@ theorem reversedLenSpec_proven : ReversedLenSpec := by
     simp [reversedLen, hi]
   · intro hi hs
     simp [reversedLen, hi, hs]
-  · intro seq s' e hi hs hsz
+  · intro seq ro2 s' e hi hs hsz
     simp [reversedLen, hi, hs, hsz]
-  · intro seq s' n hi hs hsz
+  · intro seq ro2 s' n hi hs hsz
     simp [reversedLen, hi, hs, hsz]
-  · intro seq v s' n hi hs hge hsz hv
+  · intro seq ro2 v s' n hi hs hge hsz hv
     have hv' : reversedLen E ro s =
         (s', .ok (if (n : Int) < ro.index + 1 then 0 else ro.index + 1)) := by
       simp [reversedLen, hi, hs, hsz]
@@ -544,11 +590,11 @@ def reversedSetstate {σ α : Type} (E : RevEnv σ α) (ro : RevObj α)
       match ro.seq with
       | none => (s, .error (.named "SystemError" "null argument to internal routine"))
       | some seq =>
-        match E.seqSize seq s with
-        | (s', .error e) => (s', .error e)
-        | (s', .ok n) =>
+        match E.seqSize seq ro s with
+        | (s', _, .error e) => (s', .error e)
+        | (s', ro2, .ok n) =>
           let i := if index < -1 then -1 else if index > (n : Int) - 1 then (n : Int) - 1 else index
-          (s', .ok { ro with index := i })
+          (s', .ok { ro2 with index := i })
     else (s, .ok ro)
 
 theorem clampBounds (v n : Int) (hn : 0 ≤ n) :
@@ -569,15 +615,21 @@ def ReversedSetstateSpec : Prop :=
     (ro.index = -1 → ∀ v, ssizeMin ≤ v → v ≤ ssizeMax →
       reversedSetstate E ro (.long v) s = (s, .ok ro)) ∧
     (∀ v seq, ssizeMin ≤ v → v ≤ ssizeMax → ro.index ≠ -1 → ro.seq = some seq →
-      (∀ s' e, E.seqSize seq s = (s', .error e) →
+      (∀ (s' : σ) (ro2 : RevObj α) (e : PyExc), E.seqSize seq ro s = (s', ro2, .error e) →
         reversedSetstate E ro (.long v) s = (s', .error e)) ∧
-      (∀ s' n, E.seqSize seq s = (s', .ok n) →
+      (∀ (s' : σ) (ro2 : RevObj α) (n : Nat), E.seqSize seq ro s = (s', ro2, .ok n) →
         reversedSetstate E ro (.long v) s =
-          (s', .ok { ro with index :=
+          (s', .ok { ro2 with index :=
             if v < -1 then -1 else if v > (n : Int) - 1 then (n : Int) - 1 else v })) ∧
-      (∀ s' n, E.seqSize seq s = (s', .ok n) →
+      (∀ (s' : σ) (ro2 : RevObj α) (n : Nat), E.seqSize seq ro s = (s', ro2, .ok n) →
         ∀ ro', reversedSetstate E ro (.long v) s = (s', .ok ro') →
-          -1 ≤ ro'.index ∧ ro'.index ≤ (n : Int) - 1)) ∧
+          -1 ≤ ro'.index ∧ ro'.index ≤ (n : Int) - 1) ∧
+      -- a reentrant __len__ that exhausts the same iterator: C still stores the clamped
+      -- index into the state the callback left (index >= 0 with seq NULL)
+      (∀ (s' : σ) (ro2 : RevObj α) (n : Nat), E.seqSize seq ro s = (s', ro2, .ok n) → ro2.seq = none →
+        reversedSetstate E ro (.long v) s =
+          (s', .ok { ro2 with index :=
+            if v < -1 then -1 else if v > (n : Int) - 1 then (n : Int) - 1 else v }))) ∧
     (∀ v, ssizeMin ≤ v → v ≤ ssizeMax → ro.index ≠ -1 → ro.seq = none →
       reversedSetstate E ro (.long v) s =
         (s, .error (.named "SystemError" "null argument to internal routine")))
@@ -594,23 +646,33 @@ theorem reversedSetstateSpec_proven : ReversedSetstateSpec := by
     simp [reversedSetstate, revStateAsSsize, hfit, hi]
   · intro v seq hlo hhi hi hs
     have hfit : ssizeMin ≤ v ∧ v ≤ ssizeMax := ⟨hlo, hhi⟩
-    refine ⟨?_, ?_, ?_⟩
-    · intro s' e hsz
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro s' ro2 e hsz
       simp [reversedSetstate, revStateAsSsize, hfit, hi, hs, hsz]
-    · intro s' n hsz
+    · intro s' ro2 n hsz
       simp [reversedSetstate, revStateAsSsize, hfit, hi, hs, hsz]
-    · intro s' n hsz ro' hro'
+    · intro s' ro2 n hsz ro' hro'
       have hro2 : reversedSetstate E ro (.long v) s =
-          (s', .ok { ro with index :=
+          (s', .ok { ro2 with index :=
             if v < -1 then -1 else if v > (n : Int) - 1 then (n : Int) - 1 else v }) := by
         simp [reversedSetstate, revStateAsSsize, hfit, hi, hs, hsz]
       rw [hro2] at hro'
       simp only [Prod.mk.injEq, Except.ok.injEq, true_and] at hro'
       rw [← hro']
       exact clampBounds v (n : Int) (by omega)
+    · intro s' ro2 n hsz hseq
+      simp [reversedSetstate, revStateAsSsize, hfit, hi, hs, hsz]
   · intro v hlo hhi hi hs
     have hfit : ssizeMin ≤ v ∧ v ≤ ssizeMax := ⟨hlo, hhi⟩
     simp [reversedSetstate, revStateAsSsize, hfit, hi, hs]
+
+/-- The `reversed_setstate`/`reversed_len` entry of the bytecode layer: the full
+`reversed_setstate` body (conversion, exhausted check, `PySequence_Size` including
+reentrancy, clamp and NULL-seq SystemError) together with `reversed_len`'s bounds. -/
+def BytecodeRevSetstate : Prop := ReversedSetstateSpec ∧ ReversedLenSpec
+
+theorem bytecodeRevSetstate_proven : BytecodeRevSetstate :=
+  ⟨reversedSetstateSpec_proven, reversedLenSpec_proven⟩
 
 /-- The previously open `reversed_setstate`/`reversed_len` property: the clamp
 keeps the index in `[-1, n-1]` and leaves an exhausted iterator alone. -/

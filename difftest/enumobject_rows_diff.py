@@ -20,11 +20,21 @@ EXC = {"ValueError": ValueError, "RuntimeError": RuntimeError, "TypeError": Type
        "KeyError": KeyError, "IndexError": IndexError, "StopIteration": StopIteration}
 
 
-class MyIndexError(IndexError):
+class Done(IndexError):
+    pass
+
+
+class MyIndexError(Exception):
+    pass
+
+
+class FakeIndexError(Exception):
     pass
 
 
 EXC["MyIndexError"] = MyIndexError
+EXC["Done"] = Done
+EXC["FakeIndexError"] = FakeIndexError
 
 
 class StrSub(str):
@@ -499,13 +509,17 @@ def gen_case(r):
             if r.random() < 0.45:
                 script.append(r.choice([0, 1, 2, 7, -1, 10]))
             else:
-                script.append(r.choice([
+                e = r.choice([
                     {"exc": "IndexError", "msg": "out"},
                     {"exc": "StopIteration", "msg": "st"},
                     {"exc": "MyIndexError", "msg": "sub"},
+                    {"exc": "Done", "msg": "done"},
+                    {"exc": "FakeIndexError", "msg": "fake"},
                     {"exc": "ValueError", "msg": "v"},
                     {"exc": "RuntimeError", "msg": "r"},
-                    {"exc": "TypeError", "msg": "t"}]))
+                    {"exc": "TypeError", "msg": "t"}])
+                e["mro"] = [c.__name__ for c in EXC[e["exc"]].__mro__]
+                script.append(e)
         ops = [r.choice(["next", "next", "next", "hint", "reduce"]) for _ in range(r.randint(1, 9))]
         c.update(n=n, script=script, ops=ops)
         return c
