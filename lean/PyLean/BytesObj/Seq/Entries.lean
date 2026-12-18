@@ -255,10 +255,10 @@ def entries : List Entry := [
     statement := "After PyTuple_SetItem on a uniquely referenced tuple, hash agrees with that of a fresh tuple of the same items."
     source := "invariant: ob_hash is a cache of the hash of the items (Include/cpython/tupleobject.h, 'Cached hash')", status := .refuted
     prop := ``TupleSetItemHashFresh, thm := some ``tupleSetItemHashFresh_refuted, bug := some "bytesobj-tuple-capi-stale-hash" },
-  { id := "bytesobj-list-binary-slice", pyFile := "Objects/listobject.c", pyFns := []
-    statement := "l[a:b] under BINARY_SLICE gives what l[slice(a, b)] gives, for every pair of indices of any size."
-    source := "twin: list_subscript", status := .proven
-    prop := ``ListBinarySlice, thm := some ``listBinarySlice_proven },
+  { id := "bytesobj-list-binary-slice", pyFile := "Objects/listobject.c", pyFns := ["_PyList_BinarySlice"]
+    statement := "For every exact list and every pair of bound objects (int, None, or an object whose __index__ answers or raises), _PyList_BinarySlice converts start then stop through _PyEval_SliceIndex (the first failure is the result with the list as the conversions left it), reads the list's size after both conversions, adjusts the bounds with PySlice_AdjustIndices(len, &istart, &istop, 1) and slices it with list_slice_lock_held; for int/None bounds this gives what l[slice(a, b)] gives."
+    source := "listobject.c:740-762; Python/ceval.c:2948-2979; twin: list_subscript", status := .proven
+    prop := ``ListBinarySliceIdx, thm := some ``listBinarySliceIdx_proven },
   { id := "bytesobj-tuple-binary-slice", pyFile := "Objects/tupleobject.c", pyFns := []
     statement := "t[a:b] under BINARY_SLICE has the items of t[slice(a, b)], for an exact tuple and every pair of indices of any size."
     source := "twin: tuple_subscript", status := .proven
@@ -394,22 +394,23 @@ def entries : List Entry := [
     source := "listobject.c:3711-3733, :695-714", status := .proven
     prop := ``SubscriptDispatch, thm := some ``subscriptDispatch_proven },
   { id := "bytesobj-list-ass-subscript-arms", pyFile := "Objects/listobject.c"
-    pyFns := ["list_ass_subscript_lock_held", "list_ass_item_lock_held"]
+    pyFns := ["list_ass_subscript_lock_held", "list_ass_item_lock_held", "list_ass_subscript"]
     statement := "l[item] = v and del l[item] outside the slice arm: __index__ runs first and the size is read after it; in range, the store replaces item k and keeps the array, the deletion removes item k and never fails on a well-formed list; out of range IndexError('list assignment index out of range'); outside Py_ssize_t IndexError('cannot fit ...'); a non-index non-slice is TypeError('list indices must be integers or slices, not <type>')."
     source := "listobject.c:3752-3766, :3910-3914, :1159-1179", status := .proven
-    prop := ``AssSubscriptArms, thm := some ``assSubscriptArms_proven },
+    prop := ``AssSubscriptArms, thm := some ``assSubscriptArms_proven
+    notes := "In the default build list_ass_subscript (:3919-3934) is the critical-section wrapper calling list_ass_subscript_lock_held, modelled by listAssSubscriptAny; the free-threaded branch is platform-excluded." },
   { id := "bytesobj-list-ass-slice-errors", pyFile := "Objects/listobject.c"
-    pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes"]
+    pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes", "list_ass_subscript"]
     statement := "The slice arm of l[s] = v / del l[s] refuses before changing anything: a zero step is ValueError('slice step cannot be zero'), a value PySequence_Fast refuses is TypeError('must assign iterable to extended slice') for every slice, and an extended slice given a sequence of the wrong length is ValueError('attempt to assign sequence of size <len(t)> to extended slice of size <L>') with L = len(range(*s.indices(len(l))))."
     source := "listobject.c:3766-3876", status := .proven
     prop := ``AssSliceErrors, thm := some ``assSliceErrors_proven },
   { id := "bytesobj-list-ass-slice-iter", pyFile := "Objects/listobject.c"
-    pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes"]
+    pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes", "list_ass_subscript"]
     statement := "l[s] = it for an iterable that PySequence_Fast has to iterate (user code that may raise or change the list): the slice is unpacked first, an exception from the iteration is the result with the list as the iteration left it, and otherwise the store runs on that list with its size read after the iteration, as a store of the same items from a list."
     source := "listobject.c:3769, :3846-3858", status := .proven
     prop := ``AssSliceIter, thm := some ``assSliceIter_proven },
   { id := "bytesobj-list-del-slice", pyFile := "Objects/listobject.c"
-    pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes", "list_ass_slice_lock_held"]
+    pyFns := ["list_ass_subscript_lock_held", "adjust_slice_indexes", "list_ass_slice_lock_held", "list_ass_subscript"]
     statement := "For every well-formed list and every slice s with int/None parts and a non-zero step, del l[s] succeeds, keeps the list well formed, and leaves exactly the items whose positions are not in range(*s.indices(len(l))), in order: step 1, an empty slice, and the extended-slice compaction loop with its negative-step normalisation and tail move."
     source := "Doc/library/stdtypes.rst (del s[i:j:k]); listobject.c:3773-3837", status := .proven
     prop := ``DelSlice, thm := some ``delSlice_proven },

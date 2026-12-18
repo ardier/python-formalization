@@ -738,4 +738,70 @@ theorem reduceOrder_proven : ReduceOrder := by
   · simp only [listRevIterReduce, listIterReduceGen, Bool.false_eq_true, if_false, h]
     rfl
 
+
+/-! ## `l[a:b]` under `BINARY_SLICE` with arbitrary index objects -/
+
+/-- One bound conversion of `_PyList_BinarySlice`: `none` keeps the default (`0` for start,
+`PY_SSIZE_T_MAX` for stop), an `IdxArg` goes through `_PyEval_SliceIndex` (`sliceIndexArg`). -/
+def sliceConv (a? : Option (IdxArg α)) (d : Int) (o : LObj α) : Py Int × LObj α :=
+  match a? with
+  | none => (.ok d, o)
+  | some a => sliceIndexArg a o
+
+/-- `_PyList_BinarySlice(container, start, stop)`, listobject.c:740-762, for an exact list and
+arbitrary `start`/`stop` objects: `start` is converted first, then `stop`, each through
+`_PyEval_SliceIndex` (`__index__` may raise or change the list), the first failure is the result;
+then the size is read from the list as those conversions left it, `PySlice_AdjustIndices(len,
+&istart, &istop, 1)` adjusts the bounds, and `list_slice_lock_held` slices it (`listSliceLH`). -/
+def listBinarySliceIdx (o : LObj α) (start stop : Option (IdxArg α)) : Py (LObj α) × LObj α :=
+  match sliceConv start 0 o with
+  | (.error e, o1) => (.error e, o1)
+  | (.ok istart, o1) =>
+    match sliceConv stop ssizeMax o1 with
+    | (.error e, o2) => (.error e, o2)
+    | (.ok istop, o2) =>
+      let (st, sp, _) := PyLean.RangeSlice.adjustIndices o2.items.length istart istop 1
+      (.ok (listSliceLH o2.items st sp), o2)
+
+/-- `_PyList_BinarySlice` for every pair of bounds (int, None, or an object with `__index__` that
+may raise or mutate the list), together with the int/None agreement with `l[slice(a, b)]`. -/
+def ListBinarySliceIdx : Prop :=
+  ListBinarySlice ∧
+  (∀ (α : Type) (o : LObj α) (start stop : Option (IdxArg α)),
+    (∀ e o1, sliceConv start 0 o = (.error e, o1) →
+      listBinarySliceIdx o start stop = (.error e, o1)) ∧
+    (∀ s o1 e o2, sliceConv start 0 o = (.ok s, o1) →
+      sliceConv stop ssizeMax o1 = (.error e, o2) →
+      listBinarySliceIdx o start stop = (.error e, o2)) ∧
+    (∀ s o1 t o2, sliceConv start 0 o = (.ok s, o1) →
+      sliceConv stop ssizeMax o1 = (.ok t, o2) →
+      listBinarySliceIdx o start stop =
+        (.ok (listSliceLH o2.items (PyLean.RangeSlice.adjustIndices o2.items.length s t 1).1
+          (PyLean.RangeSlice.adjustIndices o2.items.length s t 1).2.1), o2)) ∧
+    (∀ (x y z : α),
+      listBinarySliceIdx { items := [x, y, z], allocated := 3, hasItems := true }
+        (some (.index "I" (fun p => (.ok 1, p))))
+        (some (.index "I" (fun p => (.ok 2, p)))) =
+      (.ok { items := [y], allocated := 1, hasItems := true },
+        { items := [x, y, z], allocated := 3, hasItems := true })) ∧
+    (∀ (x y : α),
+      listBinarySliceIdx { items := [x, y], allocated := 2, hasItems := true }
+        none (some (.notIndex "S")) =
+      (.error (.typeError "slice indices must be integers or have an __index__ method"),
+        { items := [x, y], allocated := 2, hasItems := true })))
+
+theorem listBinarySliceIdx_proven : ListBinarySliceIdx := by
+  refine ⟨listBinarySlice_proven, ?_⟩
+  intro α o start stop
+  refine ⟨fun e o1 h => ?_, fun s o1 e o2 h1 h2 => ?_, fun s o1 t o2 h1 h2 => ?_, ?_, ?_⟩
+  · simp only [listBinarySliceIdx, h]
+  · simp only [listBinarySliceIdx, h1, h2]
+  · simp only [listBinarySliceIdx, h1, h2]
+  · intro x y z
+    have hadj : PyLean.RangeSlice.adjustIndices 3 (PyLean.RangeSlice.clampSsize 1)
+        (PyLean.RangeSlice.clampSsize 2) 1 = (1, 2, 1) := by decide +kernel
+    simp [listBinarySliceIdx, sliceConv, sliceIndexArg, IdxArg.index?, hadj, listSliceLH, LObj.prealloc]
+  · intro x y
+    simp [listBinarySliceIdx, sliceConv, sliceIndexArg, IdxArg.index?]
+
 end PyLean.BytesObj.Seq

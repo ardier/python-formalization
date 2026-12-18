@@ -4,6 +4,7 @@ import PyLean.BytesObj.Seq.Repr
 import PyLean.BytesObj.Seq.SortAux
 import PyLean.BytesObj.Seq.Release
 import PyLean.BytesObj.Seq.TupleCall
+import PyLean.BytesObj.Seq.ListRows9
 
 /-! Differential-testing handler for tuple and list: `fn` names start with `tuple.` or `list.`.
 
@@ -385,6 +386,9 @@ def stepList (o : St) (op : Array Json) : Except String (Json × St) := do
     let some a := arr[0]? | throw "binslice"
     let some b := arr[1]? | throw "binslice"
     return (okJ (stateJ (listBinarySlice o.items ⟨← jOptI a, ← jOptI b, none⟩)), o)
+  | "binsliceidx" =>
+    let (r, o') := listBinarySliceIdx o (← jOptIdxArg op[1]?) (← jOptIdxArg op[2]?)
+    return (encPy stateJ r, o')
   | "forloop" =>
     return (okJ (enEls o.items), o)
   | "setitem" => return keep (listSetItem o (← (← argAt op 1).getInt?) (some (← jEl (← argAt op 2))))

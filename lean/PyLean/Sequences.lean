@@ -185,14 +185,14 @@ def entries : List Entry := [
     source := "Doc/library/collections.rst:543-548; invariant: same method, three types", status := .proven
     prop := ``InsertAgree, thm := some ``insertAgree_proven },
   { id := "sequences-insert-is-slice-assign", pyFile := "Objects/listobject.c"
-    pyFns := ["list_insert_impl", "list_ass_subscript_lock_held"]
+    pyFns := ["list_insert_impl", "list_ass_subscript_lock_held", "list_ass_subscript"]
     statement := "For every list l and every int i, l.insert(i, x) has the same effect as l[i:i] = [x]."
     source := "Doc/builtins/stdtypes.rst:1612-1615", status := .refuted
     prop := ``InsertIsSliceAssign, thm := some ``insertIsSliceAssign_refuted
     bug := some "sequences-insert-huge-index-vs-slice"
     notes := "|i| >= 2**63: insert raises OverflowError (Py_ssize_t clinic converter), the slice assignment clips. Very low value." },
   { id := "sequences-insert-is-slice-assign-ssize", pyFile := "Objects/listobject.c"
-    pyFns := ["list_insert_impl", "list_ass_subscript_lock_held"]
+    pyFns := ["list_insert_impl", "list_ass_subscript_lock_held", "list_ass_subscript"]
     statement := "For every list l and every int i inside Py_ssize_t, l.insert(i, x) has the same effect as l[i:i] = [x]."
     source := "Doc/builtins/stdtypes.rst:1612-1615", status := .proven
     prop := ``InsertIsSliceAssignSsize, thm := some ``insertIsSliceAssignSsize_proven },
@@ -204,7 +204,7 @@ def entries : List Entry := [
     source := "invariant: same methods, three types; Doc/builtins/stdtypes.rst:1622-1635", status := .proven
     prop := ``PopRemoveCountAgree, thm := some ``popRemoveCountAgree_proven },
   { id := "sequences-list-slice-assign", pyFile := "Objects/listobject.c"
-    pyFns := ["list_ass_subscript_lock_held", "list_ass_slice_lock_held", "adjust_slice_indexes"]
+    pyFns := ["list_ass_subscript_lock_held", "list_ass_slice_lock_held", "adjust_slice_indexes", "list_ass_subscript"]
     statement := "For every list (len <= sys.maxsize), every slice with int/None parts (any size, step 0 included) and every t: l[s] = t raises ValueError for step 0; with (a, b, c) = s.indices(len(l)) and L = len(range(a, b, c)), step 1 replaces l[a:max(a, b)] by t, any other step raises ValueError unless len(t) == L and replaces l[a + k*c] by t[k]."
     source := "Doc/reference/simple_stmts.rst (slicing targets); Doc/builtins/stdtypes.rst:1520-1546 note (1)", status := .proven
     prop := ``ListSliceAssign, thm := some ``listSliceAssign_proven },

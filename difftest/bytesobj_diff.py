@@ -317,6 +317,11 @@ def list_op(l, op, reg):
     if name == "binslice":
         a, b = op[1]
         return enc_state(l[a:b])
+    if name == "binsliceidx":
+        a, b = op[1], op[2]
+        a = None if a is None else mk_ix(a)
+        b = None if b is None else mk_ix(b)
+        return enc_state(l[a:b])
     if name == "forloop":
         return [enc_res(x) for x in l]
     if name == "setitem":
@@ -1011,7 +1016,15 @@ def gen_list_op(rng, n):
     if k == 12:
         return ["getitem", seq_edge(rng, n)]
     if k == 13:
-        return rng.choice([["getslice", seq_slice(rng, n)], ["binslice", seq_slice(rng, n)[:2]]])
+        if rng.random() < 0.5:
+            return ["getslice", seq_slice(rng, n)]
+        if rng.random() < 0.5:
+            return ["binslice", seq_slice(rng, n)[:2]]
+        def bnd():
+            if rng.random() < 0.2:
+                return None
+            return gen_ix(rng, n)
+        return ["binsliceidx", bnd(), bnd()]
     if k == 14:
         return ["setitem", seq_edge(rng, n), e()]
     if k == 15:

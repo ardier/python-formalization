@@ -7,6 +7,7 @@ import PyLean.ListSort.CountRunInput
 import PyLean.ListSort.FallibleSteps
 import PyLean.ListSort.CountRunFail
 import PyLean.ListSort.PreSort
+import PyLean.ListSort.Rows
 
 /-!
 `list.sort` (powersort/timsort in `Objects/listobject.c`, `Objects/listsort.txt`), CPython 3.15.2.
@@ -165,7 +166,15 @@ def entries : List Entry := [
   { id := "listsort-count-run-fail", pyFile := "Objects/listobject.c", pyFns := ["count_run"]
     statement := "count_run returns the error of its IFLT(lo[0], lo[n-1]) test with the slice untouched, of its descending loop with the slice as that loop leaves it, and of its ascending extension with the run already reversed and the rest in place, for every slice and comparison."
     source := "listobject.c:2020, :2031-2046, :2052-2059", status := .proven
-    prop := ``CountRunFailSteps, thm := some ``countRunFailSteps_proven }
+    prop := ``CountRunFailSteps, thm := some ``countRunFailSteps_proven },
+  { id := "listsort-merge-force-collapse", pyFile := "Objects/listobject.c", pyFns := ["merge_force_collapse"]
+    statement := "For every merge function (the data part of merge_at): merge_force_collapse reduces the pending stack to at most one run (while ms->n > 1), returns a stack of at most one run untouched, makes the C's first merge choice (:2757-2760: n = ms->n - 2, and with three or more runs if p[n-1].len < p[n+1].len then --n, merging the top two runs u and v when v is shorter than the third-from-top t and t and u otherwise), and with merge_at every merge keeps the array a permutation of the input."
+    source := "listobject.c:2745-2764; invariant: nothing is lost or duplicated", status := .proven
+    prop := ``ForceCollapseSpec, thm := some ``forceCollapseSpec_proven },
+  { id := "listsort-unsafe-float-compare", pyFile := "Objects/listobject.c", pyFns := ["unsafe_float_compare"]
+    statement := "For every pair of exact floats, unsafe_float_compare answers the C double PyFloat_AS_DOUBLE(v) < PyFloat_AS_DOUBLE(w), which is float_richcompare's Py_LT result (ieeeRel lt) for every pair including NaNs (false) and infinities."
+    source := "listobject.c:2883-2896; assert at :2894 (res == PyObject_RichCompareBool(v, w, Py_LT)); float_richcompare at Objects/floatobject.c:371-532", status := .proven
+    prop := ``UnsafeFloatCompareSpec, thm := some ``unsafeFloatCompareSpec_proven }
 ]
 
 end PyLean.ListSort
