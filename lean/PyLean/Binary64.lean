@@ -37,6 +37,7 @@ import PyLean.Binary64.Exact
 import PyLean.Binary64.HashProps
 import PyLean.Binary64.HexProps
 import PyLean.Binary64.Pack2Props
+import PyLean.Binary64.Rows
 
 /-!
 Shared exact IEEE-754 binary64 model, and `Objects/floatobject.c`, `Python/dtoa.c`,
@@ -598,7 +599,32 @@ def entries : List Entry := [
   { id := "pystrtod-underscores", pyFile := strtodFile, pyFns := ["_Py_string_to_number_with_underscores"]
     statement := "With no underscore the input reaches the inner conversion untouched, a successful scan removes exactly the underscores, and a leading underscore raises ValueError."
     source := "Comment at pystrtod.c:333-343; PEP 515"
-    status := .proven, prop := ``UnderscoreRule, thm := some ``underscoreRule_proven }
+    status := .proven, prop := ``UnderscoreRule, thm := some ``underscoreRule_proven },
+  { id := "float-from-string-inner-body", pyFile := floatFile, pyFns := ["float_from_string_inner"]
+    statement := "For every buffer and length: after the leading-space skip an empty buffer raises ValueError; otherwise the buffer up to the last non-space byte is converted by PyOS_string_to_double (_PyOS_ascii_strtod: _Py_dg_strtod or the inf/nan fallback) and the result is that value when the conversion consumed exactly that prefix, else ValueError."
+    source := "floatobject.c:139-177 (whitespace :145-148, :156-159, conversion :164, end != last :165, error :171); pystrtod.c:92-113", status := .proven
+    prop := ``FloatFromStringInnerBody, thm := some ``floatFromStringInnerBody_proven
+    notes := "The model of _Py_dg_strtod is Strtod.lean; its correct rounding is the separate open entry strtod-correctly-rounded on Python/dtoa.c." },
+  { id := "float-from-string-body", pyFile := floatFile, pyFns := ["PyFloat_FromString"]
+    statement := "For every argument: a str is transformed by _PyUnicode_TransformDecimalAndSpaceToASCII and bytes/bytearray/buffers are used as they are, then _Py_string_to_number_with_underscores with float_from_string_inner is applied: no underscore passes the buffer unchanged, a misplaced underscore raises ValueError, and a valid underscore scan passes the copy with the underscores removed."
+    source := "floatobject.c:179-227; pystrtod.c:344-402 (underscores)", status := .proven
+    prop := ``FromStringBody, thm := some ``fromStringBody_proven
+    notes := "The underscore rule itself is pystrtod-underscores; the inner conversion is float-from-string-inner-body." },
+  { id := "float-repr-body", pyFile := floatFile, pyFns := ["float_repr"]
+    statement := "For every double, float_repr is PyOS_double_to_string(x, 'r', 0, Py_DTSF_ADD_DOT_0) rendered to ASCII (none exactly when the model returns none, which is MemoryError in C)."
+    source := "floatobject.c:338-354; pystrtod.c:1237-1308", status := .proven
+    prop := ``FloatReprBody, thm := some ``floatReprBody_proven
+    notes := "The digits of _Py_dg_dtoa mode 0 are pinned to the model; their shortest-round-trip property is the separate open entry float-repr-roundtrip (dtoa-shortest-roundtrip, strtod-correctly-rounded)." },
+  { id := "float-double-round-body", pyFile := floatFile, pyFns := ["double_round"]
+    statement := "For every double x and ndigits: double_round formats _Py_dg_dtoa(x, 3, ndigits) as [-]0<digits>e<decpt-buflen>, parses it with _Py_dg_strtod, raises OverflowError('rounded value too large to represent') when ERANGE is set and the result is >= 1, and returns the double otherwise."
+    source := "floatobject.c:905-956 (_PY_SHORT_FLOAT_REPR == 1 version; pycore_pymath.h:197)", status := .proven
+    prop := ``DoubleRoundBody, thm := some ``doubleRoundBody_proven
+    notes := "The model of mode 3 is Dtoa.lean; its correct rounding is the separate open entry dtoa-fixed-correct (and strtod-correctly-rounded)." },
+  { id := "float-round-body", pyFile := floatFile, pyFns := ["float___round___impl"]
+    statement := "For every double x and ndigits clipped to Py_ssize_t: NaN and infinity return themselves, ndigits > 323 returns x, ndigits < -308 returns 0.0*x, and otherwise the result is double_round(x, ndigits)."
+    source := "floatobject.c:1041-1066 (NDIGITS_MAX 323, NDIGITS_MIN -308)", status := .proven
+    prop := ``FloatRoundBody, thm := some ``floatRoundBody_proven
+    notes := "The object conversion of ndigits is float-round-object; the rounding correctness of the None branch is the separate open entry float-round-half-even, and that of double_round is dtoa-fixed-correct." }
 ]
 
 end PyLean.Binary64

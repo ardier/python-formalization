@@ -139,6 +139,11 @@ def formatEntries : List Entry := [
     statement := "For every float or subclass instance, type name, str(obj) outcome (it can raise) and spec the grammar describes: an empty spec gives str(obj); a float type or none is docFloat; any other type raises 'Unknown format code' with the type name."
     source := "docs: empty spec is str(); the float presentation types"
     status := .proven, prop := ``FloatEntryDoc, thm := some ``floatEntryDoc_proven },
+  { id := "unicodeobj-format-float-impl", pyFile := "Objects/floatobject.c", pyFns := ["float___format___impl"]
+    statement := "float___format___impl is the writer wrapper of _PyFloat_FormatAdvancedWriter: for every float or subclass instance and spec, its result is that function's documented result (FloatEntryDoc: empty spec gives str(obj), a float type or none the documented format, another type 'Unknown format code'), and an exception propagates; writer init/finish/dealloc have no visible effect beyond the returned string."
+    source := "floatobject.c:1725-1741; unicode_formatter.c:1890-1926", status := .proven
+    prop := ``FloatEntryDoc, thm := some ``floatEntryDoc_proven
+    notes := "One-call wrapper of _PyFloat_FormatAdvancedWriter, as _PyList_GetItemRef is of list_get_item_ref." },
   { id := "unicodeobj-format-complex-entry", pyFile := "Objects/unicode_formatter.c"
     pyFns := ["_PyComplex_FormatAdvancedWriter", "format_obj"]
     statement := "For every complex or subclass instance, type name, str(obj) outcome (it can raise) and spec the grammar describes: an empty spec gives str(obj); a complex type or none goes to format_complex_internal; any other type raises 'Unknown format code' with the type name."
