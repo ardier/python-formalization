@@ -5,6 +5,7 @@ import PyLean.Bytecode.Frames
 import PyLean.Bytecode.FrameProps
 import PyLean.Bytecode.StackEffect
 import PyLean.Bytecode.IterObj
+import PyLean.Bytecode.EnumRows
 import PyLean.Bytecode.IterObjMethods
 import PyLean.Bytecode.GenObj
 import PyLean.Bytecode.SpecLocals
@@ -376,6 +377,54 @@ def entries : List Entry := GenObj.entries ++ [
     statement := "enumerate(iterable, start) yields the indices start, start+1, ... for every start and length, across the Py_ssize_t fast path and the PyLong slow path and their switch at PY_SSIZE_T_MAX."
     source := "enum_next/enum_next_long, Objects/enumobject.c:199-272"
     status := .proven, prop := ``IterObj.EnumCounts, thm := some ``IterObj.enumCounts_proven },
+  { id := "enumobject-check-keyword", pyFile := "Objects/enumobject.c"
+    pyFns := ["check_keyword"]
+    statement := "For every keyword-name object (a str or str subclass: its unicode text is what _PyUnicode_EqualToASCIIString compares) and name: if the text equals name, check_keyword returns 1 without calling __str__; otherwise PyErr_Format's %S calls PyObject_Str(kw), and check_keyword returns 0 with the exception __str__ raised, or with TypeError(\"'<str>' is an invalid keyword argument for enumerate()\") when __str__ returned that string."
+    source := "enumobject.c:90-100; _PyUnicode_EqualToASCIIString Objects/unicodeobject.c:11245-11260; %S PyObject_Str Objects/unicodeobject.c:3001-3015; _PyErr_FormatV clears before formatting Python/errors.c:1219-1237", status := .proven
+    prop := ``EnumRows.CheckKeywordSpec, thm := some ``EnumRows.checkKeywordSpec_proven
+    notes := "Non-str kwnames would violate _PyUnicode_CHECK (a debug assert) and are out of scope; the Python calling protocol supplies str keys. Wrong functions rejected on 3.15.2 via PyObject_Vectorcall with str subclasses: calling __str__ on an equal name (K('start') with __str__ returning 'K!' still builds enumerate), not calling __str__ on an unequal name (K2('x') gives TypeError \"'K!' is an invalid keyword argument for enumerate()\"), swallowing a raising __str__ (RuntimeError propagates). Difftest fn enum_check." },
+  { id := "enumobject-enum-reduce", pyFile := "Objects/enumobject.c"
+    pyFns := ["enum_reduce"]
+    statement := "enum_reduce returns (type(en), (en_sit, en_longindex)) when en_longindex is set, else (type(en), (en_sit, en_index)): the exact Py_BuildValue shapes of :279-286."
+    source := "enumobject.c:275-289", status := .proven
+    prop := ``EnumRows.EnumReduceTupleSpec, thm := some ``EnumRows.enumReduceTupleSpec_proven
+    notes := "Also proves the previously open bytecode-enum-reduce pickling round-trip (EnumRows.enumReduce_proven) by the invariant that a reachable state with en_longindex set has en_index = PY_SSIZE_T_MAX and enumIndices n en = counter n (enumReduce en). Difftest fn enum_reduce." },
+  { id := "enumobject-reversed-new", pyFile := "Objects/enumobject.c"
+    pyFns := ["reversed_new_impl"]
+    statement := "reversed_new_impl(seq) looks up __reversed__ on the type (a descriptor's __get__ may raise, propagated); __reversed__ = None is TypeError(\"'<tp_name %.200s>' object is not reversible\"); a method is called with no args and its result returned (or its error propagated); with no __reversed__, PySequence_Check(seq) false is the same TypeError, then PySequence_Size (its error propagates) and a fresh reversedobject of the requested type with index = n - 1 and seq = seq."
+    source := "enumobject.c:366-407; _PyObject_LookupSpecial Objects/typeobject.c:2989-3002; PySequence_Check/PySequence_Size Objects/abstract.c:1681-1710", status := .proven
+    prop := ``EnumRows.ReversedNewSpec, thm := some ``EnumRows.reversedNewSpec_proven
+    notes := "tp_alloc NULL (MemoryError) is out of scope. Types with __reversed__ (list, range, dict) return that method's iterator (e.g. reversed(list) is list_reverseiterator); the sequence path builds the requested type (reversed or a subclass) with index n-1. Wrong functions rejected on 3.15.2: calling an instance attribute __reversed__ (ignored), not treating __reversed__ = None as the TypeError, checking the sequence before __reversed__, returning the sequence instead of the method result. Difftest fn rev_new." },
+  { id := "enumobject-reversed-vectorcall", pyFile := "Objects/enumobject.c"
+    pyFns := ["reversed_vectorcall"]
+    statement := "reversed(*args, **kw): a non-empty kwnames is TypeError('reversed() takes no keyword arguments') before any positional check (kwnames NULL or an empty tuple passes); then 0 or more than 1 positional args is TypeError('reversed expected 1 argument, got N') (min = max = 1, so no 'at least'/'at most'), and exactly one positional calls reversed_new_impl on it."
+    source := "enumobject.c:410-423; _PyArg_NoKwnames Python/getargs.c:2979-2993; _PyArg_CheckPositional Python/getargs.c:2836-2876", status := .proven
+    prop := ``EnumRows.ReversedVectorcallSpec, thm := some ``EnumRows.reversedVectorcallSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: checking positional count before keywords (reversed(seq=[1]) says no keyword arguments), the getargs 'at least 1 argument' wording for 0, accepting a keyword. Difftest fn rev_vectorcall (including an empty kwnames tuple via PyObject_Vectorcall)." },
+  { id := "enumobject-reversed-next", pyFile := "Objects/enumobject.c"
+    pyFns := ["reversed_next"]
+    statement := "reversed_next: if index >= 0 it calls PySequence_GetItem(seq, index); on success it stores index - 1 and returns the item; on IndexError or StopIteration (subclasses included, via stops) it clears the exception; any other exception is kept; in every non-success case it sets index = -1, Py_CLEARs seq (NULL) and returns NULL; with index < 0 it exhausts the same way. A released state (index >= 0, seq NULL) gives PySequence_GetItem(NULL) -> SystemError('null argument to internal routine')."
+    source := "enumobject.c:443-464; PySequence_GetItem Objects/abstract.c:1841-1867; null_error Objects/abstract.c:31-37", status := .proven
+    prop := ``EnumRows.ReversedNextSpec, thm := some ``EnumRows.reversedNextSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: not clearing IndexError/StopIteration (next raises them instead of StopIteration), retrying after another exception (it stays exhausted), not clearing seq (a later length_hint would call __len__). Difftest fn rev_next." },
+  { id := "enumobject-reversed-len", pyFile := "Objects/enumobject.c"
+    pyFns := ["reversed_len"]
+    statement := "reversed_len (__length_hint__): index == -1 returns 0 without reading seq; otherwise PySequence_Size(seq) (its error propagates) and min(seqsize, index + 1), which for a valid iterator (index >= -1) is in [0, seqsize]."
+    source := "enumobject.c:467-481; PySequence_Size Objects/abstract.c:1689-1710", status := .proven
+    prop := ``EnumRows.ReversedLenSpec, thm := some ``EnumRows.reversedLenSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: calling __len__ on an exhausted or empty reversed (index -1), returning index+1 unclamped (reversed shorter than the hint), swallowing a __len__ error. Difftest fn rev_len (also checks whether __len__ was called)." },
+  { id := "enumobject-reversed-reduce", pyFile := "Objects/enumobject.c"
+    pyFns := ["reversed_reduce"]
+    statement := "reversed_reduce returns (type(ro), (seq,), index) when index != -1 (Py_BuildValue(\"O(O)n\"), a 3-tuple), and (type(ro), ((),)) when index == -1 (Py_BuildValue(\"O(())\"), a 2-tuple whose args is a 1-tuple holding the empty tuple), even when seq is non-NULL (empty reversed) or NULL (exhausted). A live state with seq NULL is SystemError('NULL object passed to Py_BuildValue')."
+    source := "enumobject.c:486-496; Py_BuildValue do_mkvalue Python/modsupport.c:448-477", status := .proven
+    prop := ``EnumRows.ReversedReduceSpec, thm := some ``EnumRows.reversedReduceSpec_proven
+    notes := "The done shape (2-tuple, args = ((),)) was checked on 3.15.2. Wrong functions rejected on 3.15.2: returning (type, (seq,), -1) for the done state, args (seq,) for done, 2-tuple for live, type not type(ro) (subclass reversed). Difftest fn rev_reduce." },
+  { id := "enumobject-reversed-setstate", pyFile := "Objects/enumobject.c"
+    pyFns := ["reversed_setstate"]
+    statement := "reversed_setstate(state): PyLong_AsSsize_t(state) always runs first (int, bool and int subclasses only, no __index__; TypeError('an integer is required') for other objects; OverflowError('Python int too large to convert to C ssize_t') outside the Py_ssize_t range) even on an exhausted iterator; an exhausted iterator (index == -1) is left unchanged returning None; otherwise PySequence_Size(seq) (its error propagates, a released state is SystemError) and the index is clamped to [-1, n-1]."
+    source := "enumobject.c:499-520; PyLong_AsSsize_t Objects/longobject.c:708-751; PySequence_Size Objects/abstract.c:1689-1710", status := .proven
+    prop := ``EnumRows.ReversedSetstateSpec, thm := some ``EnumRows.reversedSetstateSpec_proven
+    notes := "Also proves the previously open bytecode-reversed-setstate property (EnumRows.revSetstate_proven). Wrong functions rejected on 3.15.2: skipping state conversion when exhausted, clamping before reading __len__, calling __index__ on a non-int state, not clamping to [-1, n-1]. Difftest fn rev_setstate." },
   { id := "bytecode-cell-new", pyFile := "Objects/cellobject.c"
     pyFns := ["cell_new", "PyCell_New"]
     statement := "cell() takes at most one positional argument and no keywords."
@@ -516,14 +565,14 @@ def entries : List Entry := GenObj.entries ++ [
     pyFns := ["enum_reduce"]
     statement := "Pickling enumerate and rebuilding continues the count unbroken, in both the fast and the slow index state."
     source := "enum_reduce, Objects/enumobject.c:274-289"
-    status := .open, prop := ``IterObj.EnumReduce
-    notes := "Proof did not survive; needs an invariant over the enum_next fold across PY_SSIZE_T_MAX." },
+    status := .proven, prop := ``IterObj.EnumReduce, thm := some ``EnumRows.enumReduce_proven
+    notes := "Proved by EnumRows.enumReduce_proven (the invariant over the enum_next fold across PY_SSIZE_T_MAX)." },
   { id := "bytecode-reversed-setstate", pyFile := "Objects/enumobject.c"
     pyFns := ["reversed_setstate", "reversed_len"]
     statement := "reversed.__setstate__ clamps the index to [-1, n-1] and leaves an exhausted iterator alone; __length_hint__ is then in [0, n]."
     source := "reversed_setstate/reversed_len, Objects/enumobject.c:466-520"
-    status := .open, prop := ``IterObj.RevSetstate
-    notes := "Proof did not survive; needs the clamp arithmetic of reversed_setstate." },
+    status := .proven, prop := ``IterObj.RevSetstate, thm := some ``EnumRows.revSetstate_proven
+    notes := "Proved by EnumRows.revSetstate_proven; the richer mirrors are enumobject-reversed-setstate and enumobject-reversed-len." },
   { id := "bytecode-yield-suspends", pyFile := "Python/bytecodes.c"
     pyFns := [op "YIELD_VALUE", op "_YIELD_VALUE"]
     statement := "For every object model and state in the frame of generator a called from caller, with the generator's handled-exception item on top of exc_info: YIELD_VALUE saves the frame in the generator with instr_ptr advanced and its stack below the value, sets gi_frame_state to FRAME_SUSPENDED + oparg, puts exc_info back to the previous item with the generator's exc_value kept in the generator, gives the recursion counter back, and resumes the caller at instr_ptr + 2 (after the SEND or FOR_ITER and its cache) with the value on top; nothing raises."

@@ -3,6 +3,7 @@ import PyLean.Bytecode.Specialize
 import PyLean.Bytecode.FrameObj
 import PyLean.Bytecode.IterObjDiff
 import PyLean.Bytecode.GenObj.Diff
+import PyLean.Bytecode.EnumDiff
 
 /-!
 Differential-testing handler for `bytecode` cases (`"mod": "bytecode"`).
@@ -394,6 +395,8 @@ def run (fn : String) (j : Json) : Except String Json :=
     | some op => pure (Json.mkObj [("ok", Json.arr #[toJson (numPopped op a), toJson (numPushed op a),
         toJson (Op.deopt op).toNat, toJson (Uop.instrSize op)])])
     | none => throw "unknown opcode"
+  | "enum_check" | "enum_reduce" | "rev_new" | "rev_vectorcall" | "rev_next" | "rev_len"
+  | "rev_reduce" | "rev_setstate" => EnumDiff.run? fn j
   | _ =>
     match IterObj.runMethods? fn j with
     | some r => r

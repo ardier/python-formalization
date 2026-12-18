@@ -1,18 +1,18 @@
 file	line	endline	name	signature	status	entry	note
 Objects/enumobject.c	48	88	enum_new_impl	enum_new_impl(PyTypeObject *type, PyObject *iterable, PyObject *start) /*[clinic end generated code: output=e95e6e439f812c10 input=782e4911efcb8acf]*/	modelled	bytecode-enum-counts	
-Objects/enumobject.c	90	100	check_keyword	static int check_keyword(PyObject *kwnames, int index, const char *name)	todo		
+Objects/enumobject.c	90	100	check_keyword	static int check_keyword(PyObject *kwnames, int index, const char *name)	modelled	enumobject-check-keyword	
 Objects/enumobject.c	104	153	enumerate_vectorcall	enumerate_vectorcall(PyObject *type, PyObject *const *args, size_t nargsf, PyObject *kwnames)	modelled	bytecode-enum-counts	
-Objects/enumobject.c	156	164	enum_dealloc	enum_dealloc(PyObject *op)	todo		
-Objects/enumobject.c	167	174	enum_traverse	enum_traverse(PyObject *op, visitproc visit, void *arg)	todo		
+Objects/enumobject.c	156	164	enum_dealloc	enum_dealloc(PyObject *op)	excluded		no-behaviour: tp_dealloc only untracks from GC, drops references to en_sit/en_result/en_longindex and frees the object; no Python-visible effect
+Objects/enumobject.c	167	174	enum_traverse	enum_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal only; GC traversal rows are excluded by policy (no heap model)
 Objects/enumobject.c	179	197	increment_longindex_lock_held	increment_longindex_lock_held(enumobject *en)	modelled	bytecode-enum-counts	
 Objects/enumobject.c	200	230	enum_next_long	enum_next_long(enumobject *en, PyObject* next_item)	modelled	bytecode-enum-counts	
 Objects/enumobject.c	233	272	enum_next	enum_next(PyObject *op)	modelled	bytecode-enum-counts	
-Objects/enumobject.c	275	289	enum_reduce	enum_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		
-Objects/enumobject.c	366	407	reversed_new_impl	reversed_new_impl(PyTypeObject *type, PyObject *seq) /*[clinic end generated code: output=f7854cc1df26f570 input=4781869729e3ba50]*/	todo		
-Objects/enumobject.c	410	423	reversed_vectorcall	reversed_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		
-Objects/enumobject.c	426	432	reversed_dealloc	reversed_dealloc(PyObject *op)	todo		
-Objects/enumobject.c	435	440	reversed_traverse	reversed_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Objects/enumobject.c	443	464	reversed_next	reversed_next(PyObject *op)	todo		
-Objects/enumobject.c	467	481	reversed_len	reversed_len(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		
-Objects/enumobject.c	486	496	reversed_reduce	reversed_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		
-Objects/enumobject.c	499	520	reversed_setstate	reversed_setstate(PyObject *op, PyObject *state)	todo		
+Objects/enumobject.c	275	289	enum_reduce	enum_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	enumobject-enum-reduce,bytecode-enum-reduce	
+Objects/enumobject.c	366	407	reversed_new_impl	reversed_new_impl(PyTypeObject *type, PyObject *seq) /*[clinic end generated code: output=f7854cc1df26f570 input=4781869729e3ba50]*/	modelled	enumobject-reversed-new	
+Objects/enumobject.c	410	423	reversed_vectorcall	reversed_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	enumobject-reversed-vectorcall	
+Objects/enumobject.c	426	432	reversed_dealloc	reversed_dealloc(PyObject *op)	excluded		no-behaviour: tp_dealloc only untracks from GC, drops the seq reference and frees the object; no Python-visible effect
+Objects/enumobject.c	435	440	reversed_traverse	reversed_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal only; GC traversal rows are excluded by policy (no heap model)
+Objects/enumobject.c	443	464	reversed_next	reversed_next(PyObject *op)	modelled	enumobject-reversed-next	
+Objects/enumobject.c	467	481	reversed_len	reversed_len(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	enumobject-reversed-len,bytecode-reversed-setstate	
+Objects/enumobject.c	486	496	reversed_reduce	reversed_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	enumobject-reversed-reduce	
+Objects/enumobject.c	499	520	reversed_setstate	reversed_setstate(PyObject *op, PyObject *state)	modelled	enumobject-reversed-setstate,bytecode-reversed-setstate	
