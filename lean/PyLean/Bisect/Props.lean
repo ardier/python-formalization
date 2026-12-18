@@ -1,4 +1,5 @@
 import PyLean.Bisect.Model
+import PyLean.TypeObj.Interp
 
 /-!
 Properties of `Modules/_bisectmodule.c` (CPython 3.15.2).
@@ -42,12 +43,12 @@ theorem getSqItemExact_proven : GetSqItemExact := by
 
 /-! ## Sorted sequences and honest comparisons -/
 
-/-- A strict weak order on `Val` (the keys of the elements), as in `Bltin.MinMaxProps`:
-irreflexive, transitive, and negative transitive. -/
-structure StrictWeak (lt : Val → Val → Bool) : Prop where
-  irrefl : ∀ a, lt a a = false
-  trans : ∀ a b c, lt a b = true → lt b c = true → lt a c = true
-  negTrans : ∀ a b c, lt a b = false → lt b c = false → lt a c = false
+/-- A strict weak order restricted to the values actually compared (`S`): the keys of the
+elements in the searched range plus the search item (or `key(x)` for insort). -/
+structure StrictWeakOn (S : Val → Prop) (lt : Val → Val → Bool) : Prop where
+  irrefl : ∀ a, S a → lt a a = false
+  trans : ∀ a b c, S a → S b → S c → lt a b = true → lt b c = true → lt a c = true
+  negTrans : ∀ a b c, S a → S b → S c → lt a b = false → lt b c = false → lt a c = false
 
 /-- The key function `key`, as the C code receives it (`Py_None` means no key), computes
 `k` without side effects. -/
@@ -56,54 +57,181 @@ def KeyIs (rt : Rt) (key : Val) (k : Val → Val) : Prop :=
   (key.is .none = false → ∀ x w, rt.call key [x] [] w = .ok (k x) w)
 
 /-- The comparison assumption of the bisect partition, stated at the world `w0` where the
-search runs: `PyObject_RichCompareBool(_, _, Py_LT)` computes the pure Boolean `lt` and leaves
-the world unchanged; the direct `tp_richcompare(item, other, Py_LT)` fast path succeeds leaving
-the world unchanged and returns either the Boolean `lt item other`, `NotImplemented` (then C
-clears the slot and falls back to `PyObject_RichCompareBool`), or another object whose
-`PyObject_IsTrue` is `lt item other`. This holds for every class without comparison methods
-(`object_richcompare` answers `NotImplemented` for `<`) and for built-in and user classes whose
-`__lt__` returns a bool or another truth-valued object; it does not require a direct slot call to
-answer a bool, and so is not vacuous. -/
-def HonestLtAt (w0 : World) (rt : Rt) (lt : Val → Val → Bool) : Prop :=
-  (∀ a b, richCompareBool rt a b .lt w0 = .ok (lt a b) w0) ∧
-  (∀ a b f, slotOf w0 (typeOf w0 a) .tp_richcompare = some f →
+search runs and only for the values in `S` (never for values outside the list, such as a
+NaN or an incomparable pair): `PyObject_RichCompareBool(_, _, Py_LT)` computes the pure
+Boolean `lt` and leaves the world unchanged; the direct `tp_richcompare(item, other, Py_LT)`
+fast path succeeds leaving the world unchanged and returns either the Boolean `lt item other`,
+`NotImplemented` (then C clears the slot and falls back to `PyObject_RichCompareBool`), or
+another object whose `PyObject_IsTrue` is `lt item other`. This holds in the standard world
+for a list of ints or of floats without NaN (`honestLtAt_nonvacuous`). -/
+def HonestLtOn (w0 : World) (rt : Rt) (S : Val → Prop) (lt : Val → Val → Bool) : Prop :=
+  (∀ a b, S a → S b → richCompareBool rt a b .lt w0 = .ok (lt a b) w0) ∧
+  (∀ a b f, S a → S b → slotOf w0 (typeOf w0 a) .tp_richcompare = some f →
     ∃ r, callRichcompare rt f a b .lt w0 = .ok r w0 ∧
       match r with
       | .bool b' => b' = lt a b
       | .notImpl => True
       | r => rt.isTrue r w0 = .ok (lt a b) w0)
 
-/-- Non-vacuity of `HonestLtAt`: the default (empty-heap) world has no type slots, and the
-constant-false `richCompare` gives the strict weak order `fun _ _ => false`. -/
-def honestLtNonvacuousRt : Rt :=
-  { (default : Rt) with richCompare := fun _ _ _ => pure (.bool false) }
+/-- The values actually compared by a search over `n` elements: the search item and the
+keys of all probed elements `get m` (`0 ≤ m < n`). -/
+def ProbeSet (item : Val) (k : Val → Val) (get : Int → Val) (n : Int) : Val → Prop :=
+  fun v => v = item ∨ ∃ m : Int, 0 ≤ m ∧ m < n ∧ v = k (get m)
 
-/-- Non-vacuity property of the comparison assumption: the default (empty-heap) world with
-the constant-false `richCompare` satisfies `HonestLtAt`, and `fun _ _ => false` is a strict
-weak order. -/
+/-- A standard comparison world with the real `int` and `float` `tp_richcompare` slots
+(`long_richcompare` and `float_richcompare`). -/
+def stdCmpIntTD : TypeData := { name := "int", slots := [(.tp_richcompare, .c .int)] }
+def stdCmpFloatTD : TypeData := { name := "float", slots := [(.tp_richcompare, .c .float)] }
+def stdCmpWorld : World :=
+  { heap := [default, default, .ty B.type stdCmpIntTD, default, .ty B.type stdCmpFloatTD].toArray }
+def stdCmpRt : Rt := rtOf (fun _ _ _ _ => raise .fuel) 1
+
+/-- Standard values without NaN: ints `0, 1, 2` and floats `0.0, 1.0, 2.0`. -/
+def stdIntVals : List Val := [.int 0, .int 1, .int 2]
+def stdFloatVals : List Val :=
+  [.float (PyLean.Binary64.F64.zero false).bits, .float PyLean.Binary64.F64.one.bits,
+   .float (PyLean.Binary64.F64.ofBits 0x4000000000000000).bits]
+
+def stdIntLt (a b : Val) : Bool :=
+  match a, b with
+  | .int x, .int y => decide (x < y)
+  | _, _ => false
+
+def stdFloatLt (a b : Val) : Bool :=
+  match a, b with
+  | .float x, .float y =>
+    PyLean.Binary64.F64.lt (PyLean.Binary64.F64.ofBits x) (PyLean.Binary64.F64.ofBits y)
+  | _, _ => false
+
+theorem stdCmp_ofBits_bits (x : PyLean.Binary64.F64) :
+    PyLean.Binary64.F64.ofBits x.bits = x := by
+  cases x with
+  | mk bits h =>
+    have hm : bits % 2 ^ 64 = bits := Nat.mod_eq_of_lt h
+    simp only [PyLean.Binary64.F64.ofBits, hm]
+
+theorem stdFloatLt_float (a b : PyLean.Binary64.F64) :
+    stdFloatLt (.float a.bits) (.float b.bits) = PyLean.Binary64.F64.lt a b := by
+  simp [stdFloatLt, stdCmp_ofBits_bits]
+
+theorem richCompareBool_stdInt (a b : Int) :
+    richCompareBool stdCmpRt (.int a) (.int b) .lt stdCmpWorld = .ok (decide (a < b)) stdCmpWorld := by
+  simp [richCompareBool, stdCmpRt, rtOf, doRichcompare, typeOf, slotOf, tdata, World.get,
+    stdCmpWorld, stdCmpIntTD, isSubtype, B.int, M.bind_app, M.pure_app, getW_app,
+    callRichcompare, callRichcompareEq, longRichcompare, intOf, cmpInt]
+
+theorem floatObj_float (w : World) (b : PyLean.Binary64.F64) :
+    floatObj w (.float b.bits) = .float (PyLean.Binary64.F64.ofBits b.bits) := by
+  simp [floatObj, floatOf, intOf, typeOf, B.float]
+
+theorem richCompareBool_stdFloat (a b : PyLean.Binary64.F64) :
+    richCompareBool stdCmpRt (.float a.bits) (.float b.bits) .lt stdCmpWorld =
+      .ok (PyLean.Binary64.F64.lt a b) stdCmpWorld := by
+  simp [richCompareBool, stdCmpRt, rtOf, doRichcompare, typeOf, slotOf, tdata, World.get,
+    stdCmpWorld, stdCmpFloatTD, isSubtype, B.int, B.float, M.bind_app, M.pure_app, getW_app,
+    callRichcompare, callRichcompareEq, PyLean.Binary64.float_richcompare, floatOf, floatObj_float,
+    PyLean.Binary64.compareDoubles, stdCmp_ofBits_bits]
+
+theorem callRichcompare_stdInt (a b : Int) :
+    callRichcompare stdCmpRt (.c .int) (.int a) (.int b) .lt stdCmpWorld =
+      .ok (.bool (decide (a < b))) stdCmpWorld := by
+  simp [callRichcompare, callRichcompareEq, longRichcompare, intOf, cmpInt]
+
+theorem callRichcompare_stdFloat (a b : PyLean.Binary64.F64) :
+    callRichcompare stdCmpRt (.c .float) (.float a.bits) (.float b.bits) .lt stdCmpWorld =
+      .ok (.bool (PyLean.Binary64.F64.lt a b)) stdCmpWorld := by
+  simp [callRichcompare, callRichcompareEq, PyLean.Binary64.float_richcompare, floatOf, floatObj_float,
+    PyLean.Binary64.compareDoubles, stdCmp_ofBits_bits]
+
+theorem honest_stdInt_fast (x y : Int) (f : SlotFn)
+    (hslot : slotOf stdCmpWorld (typeOf stdCmpWorld (.int x)) .tp_richcompare = some f) :
+    ∃ r, callRichcompare stdCmpRt f (.int x) (.int y) .lt stdCmpWorld = .ok r stdCmpWorld ∧
+      match r with
+      | .bool b' => b' = stdIntLt (.int x) (.int y)
+      | .notImpl => True
+      | r => stdCmpRt.isTrue r stdCmpWorld = .ok (stdIntLt (.int x) (.int y)) stdCmpWorld := by
+  simp only [typeOf] at hslot
+  have hsl : slotOf stdCmpWorld B.int .tp_richcompare = some (.c .int) := rfl
+  rw [hsl] at hslot
+  injection hslot with hf
+  subst hf
+  refine ⟨.bool (stdIntLt (.int x) (.int y)), ?_, ?_⟩
+  · simp [callRichcompare_stdInt, stdIntLt]
+  · simp [stdIntLt]
+
+theorem honest_stdFloat_fast (x y : PyLean.Binary64.F64) (f : SlotFn)
+    (hslot : slotOf stdCmpWorld (typeOf stdCmpWorld (.float x.bits)) .tp_richcompare = some f) :
+    ∃ r, callRichcompare stdCmpRt f (.float x.bits) (.float y.bits) .lt stdCmpWorld = .ok r stdCmpWorld ∧
+      match r with
+      | .bool b' => b' = stdFloatLt (.float x.bits) (.float y.bits)
+      | .notImpl => True
+      | r => stdCmpRt.isTrue r stdCmpWorld = .ok (stdFloatLt (.float x.bits) (.float y.bits)) stdCmpWorld := by
+  simp only [typeOf] at hslot
+  have hsl : slotOf stdCmpWorld B.float .tp_richcompare = some (.c .float) := rfl
+  rw [hsl] at hslot
+  injection hslot with hf
+  subst hf
+  refine ⟨.bool (stdFloatLt (.float x.bits) (.float y.bits)), ?_, ?_⟩
+  · simp [callRichcompare_stdFloat, stdFloatLt, stdCmp_ofBits_bits]
+  · simp [stdFloatLt, stdCmp_ofBits_bits]
+
+/-- Non-vacuity of `HonestLtOn`/`StrictWeakOn` in the standard world: on ints `0, 1, 2`
+and on floats `0.0, 1.0, 2.0` (no NaN) the comparison is the real `long_richcompare` /
+`float_richcompare` and a strict weak order. -/
 def HonestLtAtNonvacuous : Prop :=
-  HonestLtAt default honestLtNonvacuousRt (fun _ _ => false) ∧
-  StrictWeak (fun _ _ => false)
+  (HonestLtOn stdCmpWorld stdCmpRt (fun v => v ∈ stdIntVals) stdIntLt ∧
+    StrictWeakOn (fun v => v ∈ stdIntVals) stdIntLt) ∧
+  (HonestLtOn stdCmpWorld stdCmpRt (fun v => v ∈ stdFloatVals) stdFloatLt ∧
+    StrictWeakOn (fun v => v ∈ stdFloatVals) stdFloatLt)
 
 theorem honestLtAt_nonvacuous : HonestLtAtNonvacuous := by
-  constructor
-  · refine ⟨?_, ?_⟩
-    · intro a b
-      simp [richCompareBool, honestLtNonvacuousRt, M.bind_app, M.pure_app, getW_app, Val.is]
-    · intro a b f hf
-      have ht : tdata default (typeOf default a) = default := by
-        unfold tdata World.get
-        rfl
-      have hs : slotOf default (typeOf default a) .tp_richcompare = none := by
-        unfold slotOf
-        rw [ht]
-        rfl
-      rw [hs] at hf
-      cases hf
-  · refine ⟨?_, ?_, ?_⟩
-    · intro a; rfl
-    · intro a b c h1 h2; exact h1
-    · intro a b c h1 h2; exact h1
+  have hIntHon : HonestLtOn stdCmpWorld stdCmpRt (fun v => v ∈ stdIntVals) stdIntLt := by
+    refine ⟨?_, ?_⟩
+    · intro a b ha hb
+      simp only [stdIntVals, List.mem_cons, List.not_mem_nil, or_false] at ha hb
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        simp [richCompareBool_stdInt, stdIntLt]
+    · intro a b f ha hb hslot
+      simp only [stdIntVals, List.mem_cons, List.not_mem_nil, or_false] at ha hb
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl
+      all_goals exact honest_stdInt_fast _ _ f hslot
+  have hIntSW : StrictWeakOn (fun v => v ∈ stdIntVals) stdIntLt := by
+    refine ⟨?_, ?_, ?_⟩
+    · intro a ha
+      simp only [stdIntVals, List.mem_cons, List.not_mem_nil, or_false] at ha
+      rcases ha with rfl | rfl | rfl <;> simp [stdIntLt]
+    · intro a b c ha hb hc h1 h2
+      simp only [stdIntVals, List.mem_cons, List.not_mem_nil, or_false] at ha hb hc
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        rcases hc with rfl | rfl | rfl <;> simp [stdIntLt] at h1 h2 ⊢ <;> omega
+    · intro a b c ha hb hc h1 h2
+      simp only [stdIntVals, List.mem_cons, List.not_mem_nil, or_false] at ha hb hc
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        rcases hc with rfl | rfl | rfl <;> simp [stdIntLt] at h1 h2 ⊢ <;> omega
+  have hFloatHon : HonestLtOn stdCmpWorld stdCmpRt (fun v => v ∈ stdFloatVals) stdFloatLt := by
+    refine ⟨?_, ?_⟩
+    · intro a b ha hb
+      simp only [stdFloatVals, List.mem_cons, List.not_mem_nil, or_false] at ha hb
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        rw [richCompareBool_stdFloat, stdFloatLt_float]
+    · intro a b f ha hb hslot
+      simp only [stdFloatVals, List.mem_cons, List.not_mem_nil, or_false] at ha hb
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl
+      all_goals exact honest_stdFloat_fast _ _ f hslot
+  have hFloatSW : StrictWeakOn (fun v => v ∈ stdFloatVals) stdFloatLt := by
+    refine ⟨?_, ?_, ?_⟩
+    · intro a ha
+      simp only [stdFloatVals, List.mem_cons, List.not_mem_nil, or_false] at ha
+      rcases ha with rfl | rfl | rfl <;> decide +kernel
+    · intro a b c ha hb hc
+      simp only [stdFloatVals, List.mem_cons, List.not_mem_nil, or_false] at ha hb hc
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        rcases hc with rfl | rfl | rfl <;> decide +kernel
+    · intro a b c ha hb hc
+      simp only [stdFloatVals, List.mem_cons, List.not_mem_nil, or_false] at ha hb hc
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        rcases hc with rfl | rfl | rfl <;> decide +kernel
+  exact ⟨⟨hIntHon, hIntSW⟩, ⟨hFloatHon, hFloatSW⟩⟩
 
 /-- `sq_item(list, m)` succeeds and returns `get m` for `0 ≤ m < n`, without changing
 the world. -/
@@ -137,12 +265,13 @@ theorem keyCall_honest (rt : Rt) (key : Val) (k : Val → Val) (hk : KeyIs rt ke
     simp only [pyCallOneArg]
     exact hk.2 hf v w
 
-/-- The comparison step of `internal_bisect_right` under `HonestLtAt`: returns
+/-- The comparison step of `internal_bisect_right` under `HonestLtOn`: returns
 `(!lt item litem, compare')` with `compare'` either the old slot or `none` (after
 `NotImplemented`), and leaves the world unchanged. -/
 theorem compareRight_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
-    (h : HonestLtAt w0 rt lt)
-    (compare : Option SlotFn) (tp : Addr) (item litem : Val) (htp : tp = typeOf w0 item)
+    (S : Val → Prop) (item litem : Val) (h : HonestLtOn w0 rt S lt)
+    (hSitem : S item) (hSlitem : S litem)
+    (compare : Option SlotFn) (tp : Addr) (htp : tp = typeOf w0 item)
     (hcmp : compare = slotOf w0 (typeOf w0 item) .tp_richcompare ∨ compare = none) :
     ∃ compare', (compare' = compare ∨ compare' = none) ∧
       compareRight rt compare tp item litem w0 = .ok ((!lt item litem), compare') w0 := by
@@ -150,7 +279,7 @@ theorem compareRight_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
   | none =>
     refine ⟨none, Or.inr rfl, ?_⟩
     simp only [compareRight, M.bind_app, getW_app]
-    rw [h.1 item litem]
+    rw [h.1 item litem hSitem hSlitem]
     simp
   | some f =>
     have hslot : slotOf w0 (typeOf w0 item) .tp_richcompare = some f := by
@@ -158,7 +287,7 @@ theorem compareRight_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
     simp only [compareRight, M.bind_app, getW_app]
     by_cases hty : (typeOf w0 litem == tp) = true
     · simp only [if_pos hty]
-      obtain ⟨r, hr, hmatch⟩ := h.2 item litem f hslot
+      obtain ⟨r, hr, hmatch⟩ := h.2 item litem f hSitem hSlitem hslot
       simp only [M.bind_app, hr]
       cases r with
       | bool b =>
@@ -167,7 +296,7 @@ theorem compareRight_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
         refine ⟨some f, Or.inl rfl, ?_⟩
         by_cases h : lt item litem = true <;> simp [h]
       | notImpl =>
-        simp only [M.bind_app, h.1 item litem]
+        simp only [M.bind_app, h.1 item litem hSitem hSlitem]
         refine ⟨none, Or.inr rfl, ?_⟩
         simp
       | none =>
@@ -199,14 +328,15 @@ theorem compareRight_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
         refine ⟨some f, Or.inl rfl, ?_⟩
         simp only [M.bind_app, hm]; simp
     · simp only [if_neg hty]
-      rw [M.bind_app, h.1 item litem]
+      rw [M.bind_app, h.1 item litem hSitem hSlitem]
       refine ⟨some f, Or.inl rfl, ?_⟩
       simp
 
-/-- The comparison step of `internal_bisect_left` under `HonestLtAt`. -/
+/-- The comparison step of `internal_bisect_left` under `HonestLtOn`. -/
 theorem compareLeft_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
-    (h : HonestLtAt w0 rt lt)
-    (compare : Option SlotFn) (tp : Addr) (item litem : Val)
+    (S : Val → Prop) (item litem : Val) (h : HonestLtOn w0 rt S lt)
+    (hSitem : S item) (hSlitem : S litem)
+    (compare : Option SlotFn) (tp : Addr)
     (htp : tp = typeOf w0 item)
     (hcmp : compare = slotOf w0 (typeOf w0 item) .tp_richcompare ∨ compare = none) :
     ∃ compare', (compare' = compare ∨ compare' = none) ∧
@@ -215,7 +345,7 @@ theorem compareLeft_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
   | none =>
     refine ⟨none, Or.inr rfl, ?_⟩
     simp only [compareLeft, M.bind_app, getW_app]
-    rw [h.1 litem item]
+    rw [h.1 litem item hSlitem hSitem]
     simp
   | some f =>
     have hslot : slotOf w0 (typeOf w0 item) .tp_richcompare = some f := by
@@ -228,7 +358,7 @@ theorem compareLeft_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
       have hsl' : slotOf w0 (typeOf w0 litem) .tp_richcompare = some f := by
         rw [hty']; exact hslot
       simp only [if_pos hty]
-      obtain ⟨r, hr, hmatch⟩ := h.2 litem item f hsl'
+      obtain ⟨r, hr, hmatch⟩ := h.2 litem item f hSlitem hSitem hsl'
       simp only [M.bind_app, hr]
       cases r with
       | bool b =>
@@ -237,7 +367,7 @@ theorem compareLeft_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
         refine ⟨some f, Or.inl rfl, ?_⟩
         by_cases h : lt litem item = true <;> simp [h]
       | notImpl =>
-        simp only [M.bind_app, h.1 litem item]
+        simp only [M.bind_app, h.1 litem item hSlitem hSitem]
         refine ⟨none, Or.inr rfl, ?_⟩
         simp
       | none =>
@@ -269,36 +399,40 @@ theorem compareLeft_honest (rt : Rt) (lt : Val → Val → Bool) (w0 : World)
         refine ⟨some f, Or.inl rfl, ?_⟩
         simp only [M.bind_app, hm]; simp
     · simp only [if_neg hty]
-      rw [M.bind_app, h.1 litem item]
+      rw [M.bind_app, h.1 litem item hSlitem hSitem]
       refine ⟨some f, Or.inl rfl, ?_⟩
       simp
 
 /-! ### Monotonicity of the loop decision -/
 
 theorem rightGo_mono (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (item : Val)
-    (n : Int) (hsw : StrictWeak lt) (hord : SortedBy lt k get n) :
+    (n : Int) (S : Val → Prop) (hsw : StrictWeakOn S lt) (hord : SortedBy lt k get n)
+    (hSitem : S item) (hSget : ∀ m, 0 ≤ m → m < n → S (k (get m))) :
     ∀ i j, 0 ≤ i → i ≤ j → j < n →
       RightGo lt k get item j = true → RightGo lt k get item i = true := by
   intro i j hi0 hij hj hgj
   unfold RightGo at hgj ⊢
   simp only [Bool.not_eq_true'] at hgj ⊢
   have hno : lt (k (get j)) (k (get i)) = false := hord i j hi0 hij hj
-  exact hsw.negTrans item (k (get j)) (k (get i)) hgj hno
+  exact hsw.negTrans item (k (get j)) (k (get i)) hSitem (hSget j (by omega) hj)
+    (hSget i (by omega) (by omega)) hgj hno
 
 theorem rightGo_antitone (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (item : Val)
-    (n : Int) (hsw : StrictWeak lt) (hord : SortedBy lt k get n) :
+    (n : Int) (S : Val → Prop) (hsw : StrictWeakOn S lt) (hord : SortedBy lt k get n)
+    (hSitem : S item) (hSget : ∀ m, 0 ≤ m → m < n → S (k (get m))) :
     ∀ i j, 0 ≤ i → i ≤ j → j < n →
       RightGo lt k get item i = false → RightGo lt k get item j = false := by
   intro i j hi0 hij hj hgi
   cases hgj : RightGo lt k get item j with
   | false => rfl
   | true =>
-    have := rightGo_mono lt k get item n hsw hord i j hi0 hij hj hgj
+    have := rightGo_mono lt k get item n S hsw hord hSitem hSget i j hi0 hij hj hgj
     rw [hgi] at this
     cases this
 
 theorem leftGo_mono (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (item : Val)
-    (n : Int) (hsw : StrictWeak lt) (hord : SortedBy lt k get n) :
+    (n : Int) (S : Val → Prop) (hsw : StrictWeakOn S lt) (hord : SortedBy lt k get n)
+    (hSitem : S item) (hSget : ∀ m, 0 ≤ m → m < n → S (k (get m))) :
     ∀ i j, 0 ≤ i → i ≤ j → j < n →
       LeftGo lt k get item j = true → LeftGo lt k get item i = true := by
   intro i j hi0 hij hj hgj
@@ -307,19 +441,21 @@ theorem leftGo_mono (lt : Val → Val → Bool) (k : Val → Val) (get : Int →
   cases hgi : lt (k (get i)) item with
   | true => rfl
   | false =>
-    have := hsw.negTrans (k (get j)) (k (get i)) item hno hgi
+    have := hsw.negTrans (k (get j)) (k (get i)) item (hSget j (by omega) hj)
+      (hSget i (by omega) (by omega)) hSitem hno hgi
     rw [hgj] at this
     cases this
 
 theorem leftGo_antitone (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (item : Val)
-    (n : Int) (hsw : StrictWeak lt) (hord : SortedBy lt k get n) :
+    (n : Int) (S : Val → Prop) (hsw : StrictWeakOn S lt) (hord : SortedBy lt k get n)
+    (hSitem : S item) (hSget : ∀ m, 0 ≤ m → m < n → S (k (get m))) :
     ∀ i j, 0 ≤ i → i ≤ j → j < n →
       LeftGo lt k get item i = false → LeftGo lt k get item j = false := by
   intro i j hi0 hij hj hgi
   cases hgj : LeftGo lt k get item j with
   | false => rfl
   | true =>
-    have := leftGo_mono lt k get item n hsw hord i j hi0 hij hj hgj
+    have := leftGo_mono lt k get item n S hsw hord hSitem hSget i j hi0 hij hj hgj
     rw [hgi] at this
     cases this
 
@@ -419,7 +555,9 @@ theorem key_ite_bind_honest (rt : Rt) (key : Val) (k : Val → Val) (hk : KeyIs 
 theorem bisectRightLoop_partition
     (rt : Rt) (sqItem : SlotFn) (tp : Addr) (list item key : Val)
     (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (n : Int) (w0 : World)
-    (hhon : HonestLtAt w0 rt lt) (hkey : KeyIs rt key k) (hsw : StrictWeak lt)
+    (S : Val → Prop) (hhon : HonestLtOn w0 rt S lt) (hkey : KeyIs rt key k)
+    (hsw : StrictWeakOn S lt) (hSitem : S item)
+    (hSget : ∀ m, 0 ≤ m → m < n → S (k (get m)))
     (hprobe : SeqProbe rt list sqItem get n w0) (hord : SortedBy lt k get n)
     (htp : tp = typeOf w0 item) :
     ∀ (fuel : Nat) (lo hi : Int) (compare : Option SlotFn),
@@ -464,8 +602,9 @@ theorem bisectRightLoop_partition
       dsimp only
       rw [key_ite_bind_honest rt key k hkey (get (bisectMid lo hi)) w0]
       rw [M.bind_app]
-      obtain ⟨compare', hcmp', hcmp_mid⟩ := compareRight_honest rt lt w0 hhon compare tp item
-        (k (get (bisectMid lo hi))) htp hcmp0
+      obtain ⟨compare', hcmp', hcmp_mid⟩ := compareRight_honest rt lt w0 S item
+        (k (get (bisectMid lo hi))) hhon hSitem
+        (hSget (bisectMid lo hi) hmid_nonneg hmid_n) compare tp htp hcmp0
       have hcmp'loop : compare' = slotOf w0 (typeOf w0 item) .tp_richcompare ∨ compare' = none := by
         rcases hcmp' with hc | hc
         · subst hc; exact hcmp0
@@ -486,8 +625,8 @@ theorem bisectRightLoop_partition
           intro m hm1 hm2 hm3
           by_cases hmlo : m < lo
           · exact hleft m hm1 hmlo hm3
-          · exact rightGo_mono lt k get item n hsw hord m (bisectMid lo hi) (by omega)
-              (by omega) hmid_n hgo
+          · exact rightGo_mono lt k get item n S hsw hord hSitem hSget m (bisectMid lo hi)
+              (by omega) (by omega) hmid_n hgo
         have hright' : ∀ m, hi ≤ m → m < H → m < n →
             RightGo lt k get item m = false := hright
         obtain ⟨ip, hip, hip1, hip2, hp1, hp2⟩ :=
@@ -510,8 +649,8 @@ theorem bisectRightLoop_partition
           intro m hm1 hm2 hm3
           by_cases hmhi : hi ≤ m
           · exact hright m hmhi hm2 hm3
-          · exact rightGo_antitone lt k get item n hsw hord (bisectMid lo hi) m hmid_nonneg
-              (by omega) hm3 (by simpa [RightGo] using hgo')
+          · exact rightGo_antitone lt k get item n S hsw hord hSitem hSget (bisectMid lo hi) m
+              hmid_nonneg (by omega) hm3 (by simpa [RightGo] using hgo')
         obtain ⟨ip, hip, hip1, hip2, hp1, hp2⟩ :=
           ih lo (bisectMid lo hi) compare' hcmp'loop h0 hnew_le (by omega) hn hnew_width
             L H hL hLlo (by omega) hHn hleft' hright'
@@ -529,7 +668,9 @@ theorem bisectRightLoop_partition
 theorem bisectLeftLoop_partition
     (rt : Rt) (sqItem : SlotFn) (tp : Addr) (list item key : Val)
     (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (n : Int) (w0 : World)
-    (hhon : HonestLtAt w0 rt lt) (hkey : KeyIs rt key k) (hsw : StrictWeak lt)
+    (S : Val → Prop) (hhon : HonestLtOn w0 rt S lt) (hkey : KeyIs rt key k)
+    (hsw : StrictWeakOn S lt) (hSitem : S item)
+    (hSget : ∀ m, 0 ≤ m → m < n → S (k (get m)))
     (hprobe : SeqProbe rt list sqItem get n w0) (hord : SortedBy lt k get n)
     (htp : tp = typeOf w0 item) :
     ∀ (fuel : Nat) (lo hi : Int) (compare : Option SlotFn),
@@ -574,8 +715,9 @@ theorem bisectLeftLoop_partition
       dsimp only
       rw [key_ite_bind_honest rt key k hkey (get (bisectMid lo hi)) w0]
       rw [M.bind_app]
-      obtain ⟨compare', hcmp', hcmp_mid⟩ := compareLeft_honest rt lt w0 hhon compare tp item
-        (k (get (bisectMid lo hi))) htp hcmp0
+      obtain ⟨compare', hcmp', hcmp_mid⟩ := compareLeft_honest rt lt w0 S item
+        (k (get (bisectMid lo hi))) hhon hSitem
+        (hSget (bisectMid lo hi) hmid_nonneg hmid_n) compare tp htp hcmp0
       have hcmp'loop : compare' = slotOf w0 (typeOf w0 item) .tp_richcompare ∨ compare' = none := by
         rcases hcmp' with hc | hc
         · subst hc; exact hcmp0
@@ -596,8 +738,8 @@ theorem bisectLeftLoop_partition
           intro m hm1 hm2 hm3
           by_cases hmlo : m < lo
           · exact hleft m hm1 hmlo hm3
-          · exact leftGo_mono lt k get item n hsw hord m (bisectMid lo hi) (by omega)
-              (by omega) hmid_n hgo
+          · exact leftGo_mono lt k get item n S hsw hord hSitem hSget m (bisectMid lo hi)
+              (by omega) (by omega) hmid_n hgo
         have hright' : ∀ m, hi ≤ m → m < H → m < n →
             LeftGo lt k get item m = false := hright
         obtain ⟨ip, hip, hip1, hip2, hp1, hp2⟩ :=
@@ -620,8 +762,8 @@ theorem bisectLeftLoop_partition
           intro m hm1 hm2 hm3
           by_cases hmhi : hi ≤ m
           · exact hright m hmhi hm2 hm3
-          · exact leftGo_antitone lt k get item n hsw hord (bisectMid lo hi) m hmid_nonneg
-              (by omega) hm3 (by simpa [LeftGo] using hgo')
+          · exact leftGo_antitone lt k get item n S hsw hord hSitem hSget (bisectMid lo hi) m
+              hmid_nonneg (by omega) hm3 (by simpa [LeftGo] using hgo')
         obtain ⟨ip, hip, hip1, hip2, hp1, hp2⟩ :=
           ih lo (bisectMid lo hi) compare' hcmp'loop h0 hnew_le (by omega) hn hnew_width
             L H hL hLlo (by omega) hHn hleft' hright'
@@ -716,16 +858,19 @@ theorem internalBisectLeft_eq_loop
     rw [M.bind_app, getW_app]
     simp [hh]
 
-/-- The documented `bisect_right` partition, for any element type with a strict weak
-order comparison and a pure key: with `0 ≤ lo ≤ hiEff ≤ n` (`hi = -1` or `None` means
-`PySequence_Size(list) = n`), the search returns `ip ∈ [lo, hiEff]` with
-`not (item < key(a[m]))` for `lo ≤ m < ip` and `item < key(a[m])` for `ip ≤ m < hiEff`. -/
+/-- The documented `bisect_right` partition, for a list sorted under a comparison that is
+a strict weak order on the values actually compared (`ProbeSet item k get n`: the search
+item and the keys of the probed elements) and does not raise there: with
+`0 ≤ lo ≤ hiEff ≤ n` (`hi = -1` or `None` means `PySequence_Size(list) = n`), the search
+returns `ip ∈ [lo, hiEff]` with `not (item < key(a[m]))` for `lo ≤ m < ip` and
+`item < key(a[m])` for `ip ≤ m < hiEff`. -/
 def BisectRightPartition : Prop :=
   ∀ (rt : Rt) (enterRec : String → M Unit) (list item key : Val)
     (lo hi n : Int) (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val)
     (sqItem : SlotFn) (w : World),
     (∀ loc w', enterRec loc w' = .ok () w') →
-    HonestLtAt w rt lt → KeyIs rt key k → StrictWeak lt → SortedBy lt k get n →
+    HonestLtOn w rt (ProbeSet item k get n) lt → KeyIs rt key k →
+    StrictWeakOn (ProbeSet item k get n) lt → SortedBy lt k get n →
     (hi = -1 → pySequenceSize rt list w = .ok n w) →
     getSqItem list w = .ok sqItem w →
     SeqProbe rt list sqItem get n w →
@@ -743,7 +888,9 @@ theorem bisectRightPartition_proven : BisectRightPartition := by
   have hhiEff : (if hi = -1 then n else hi) ≤ ssizeMax := Int.le_trans hhi hn
   have hfuel := width_lt_fuel h0 hle hhiEff
   have hloop := bisectRightLoop_partition rt sqItem (typeOf w item) list item key lt k get n w
-    hhon hkey hsw hprobe hord rfl bisectFuel lo (if hi = -1 then n else hi)
+    (ProbeSet item k get n) hhon hkey hsw (Or.inl rfl)
+    (fun m hm0 hm1 => Or.inr ⟨m, hm0, hm1, rfl⟩) hprobe hord rfl bisectFuel lo
+    (if hi = -1 then n else hi)
     (slotOf w (typeOf w item) .tp_richcompare) (Or.inl rfl) h0 hle hhiEff hn hfuel
     lo (if hi = -1 then n else hi) (by omega) (Int.le_refl _) (Int.le_refl _) hhi
     (fun m hm1 hm2 hm3 => by omega) (fun m hm1 hm2 hm3 => by omega)
@@ -759,14 +906,16 @@ theorem bisectRightPartition_proven : BisectRightPartition := by
     have := hp2 m hm1 hm2 hm3
     simpa [RightGo] using this
 
-/-- The documented `bisect_left` partition: `key(a[m]) < item` for `lo ≤ m < ip` and
+/-- The documented `bisect_left` partition, over the values actually compared
+(`ProbeSet item k get n`): `key(a[m]) < item` for `lo ≤ m < ip` and
 `not (key(a[m]) < item)` for `ip ≤ m < hiEff`. -/
 def BisectLeftPartition : Prop :=
   ∀ (rt : Rt) (enterRec : String → M Unit) (list item key : Val)
     (lo hi n : Int) (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val)
     (sqItem : SlotFn) (w : World),
     (∀ loc w', enterRec loc w' = .ok () w') →
-    HonestLtAt w rt lt → KeyIs rt key k → StrictWeak lt → SortedBy lt k get n →
+    HonestLtOn w rt (ProbeSet item k get n) lt → KeyIs rt key k →
+    StrictWeakOn (ProbeSet item k get n) lt → SortedBy lt k get n →
     (hi = -1 → pySequenceSize rt list w = .ok n w) →
     getSqItem list w = .ok sqItem w →
     SeqProbe rt list sqItem get n w →
@@ -784,7 +933,9 @@ theorem bisectLeftPartition_proven : BisectLeftPartition := by
   have hhiEff : (if hi = -1 then n else hi) ≤ ssizeMax := Int.le_trans hhi hn
   have hfuel := width_lt_fuel h0 hle hhiEff
   have hloop := bisectLeftLoop_partition rt sqItem (typeOf w item) list item key lt k get n w
-    hhon hkey hsw hprobe hord rfl bisectFuel lo (if hi = -1 then n else hi)
+    (ProbeSet item k get n) hhon hkey hsw (Or.inl rfl)
+    (fun m hm0 hm1 => Or.inr ⟨m, hm0, hm1, rfl⟩) hprobe hord rfl bisectFuel lo
+    (if hi = -1 then n else hi)
     (slotOf w (typeOf w item) .tp_richcompare) (Or.inl rfl) h0 hle hhiEff hn hfuel
     lo (if hi = -1 then n else hi) (by omega) (Int.le_refl _) (Int.le_refl _) hhi
     (fun m hm1 hm2 hm3 => by omega) (fun m hm1 hm2 hm3 => by omega)
@@ -1203,18 +1354,20 @@ def ListSortedBy (lt : Val → Val → Bool) (k : Val → Val) (xs : List Val) :
     lt (k (xs.getD j .none)) (k (xs.getD i .none)) = false
 
 theorem listSortedBy_to_SortedBy (lt : Val → Val → Bool) (k : Val → Val) (xs : List Val)
-    (hsw : StrictWeak lt) (h : ListSortedBy lt k xs) :
+    (S : Val → Prop) (hsw : StrictWeakOn S lt)
+    (hSget : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)))
+    (h : ListSortedBy lt k xs) :
     SortedBy lt k (fun m => xs.getD m.toNat .none) xs.length := by
   intro i j hi0 hij hj
   by_cases heq : i = j
-  · rw [heq]
-    exact hsw.irrefl _
+  · subst heq
+    exact hsw.irrefl _ (hSget i.toNat (by omega))
   · have hlt : i.toNat < j.toNat := by omega
     have hj' : j.toNat < xs.length := by omega
     exact h i.toNat j.toNat hlt hj'
 
 theorem sorted_insertIdx (lt : Val → Val → Bool) (k : Val → Val) (xs : List Val) (x : Val)
-    (ip : Nat) (hsw : StrictWeak lt) (hs : ListSortedBy lt k xs) (hip : ip ≤ xs.length)
+    (ip : Nat) (hs : ListSortedBy lt k xs) (hip : ip ≤ xs.length)
     (hl : ∀ j : Nat, j < ip → lt (k x) (k (xs.getD j .none)) = false)
     (hr : ∀ j : Nat, ip ≤ j → j < xs.length → lt (k (xs.getD j .none)) (k x) = false) :
     ListSortedBy lt k (xs.insertIdx ip x) := by
@@ -1253,16 +1406,19 @@ theorem sorted_insertIdx (lt : Val → Val → Bool) (k : Val → Val) (xs : Lis
           have h := hs (i - 1) (j - 1) (by omega) hj1
           simpa [List.getD_eq_getElem?_getD] using h
 
-/-- `insort_right` on an exact sorted list, for any element type whose comparison is a
-strict weak order and any pure key: it returns `None`, inserts exactly one element at
-the rightmost valid position: every element before `ip` has `not (x < elem)` and every
-element from `ip` on has `x < elem` (so elements equal to `x` lie before `ip`, and the
-list stays sorted by the key); the result is a permutation of `x :: xs`. -/
+/-- `insort_right` on an exact sorted list, for a comparison that is a strict weak order
+on the values actually compared (`ProbeSet (k x) k get xs.length`) and any pure key: it
+returns `None`, inserts exactly one element at the rightmost valid position: every
+element before `ip` has `not (x < elem)` and every element from `ip` on has `x < elem`
+(so elements equal to `x` lie before `ip`, and the list stays sorted by the key); the
+result is a permutation of `x :: xs`. -/
 def InsortRightList : Prop :=
   ∀ (rt : Rt) (enterRec : String → M Unit) (a x key : Val) (xs : List Val) (w : World)
     (lt : Val → Val → Bool) (k : Val → Val),
     (∀ loc w', enterRec loc w' = .ok () w') →
-    HonestLtAt w rt lt → KeyIs rt key k → StrictWeak lt →
+    HonestLtOn w rt (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
+    KeyIs rt key k →
+    StrictWeakOn (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
     ExactList w a xs → (xs.length : Int) ≤ ssizeMax →
     ListSortedBy lt k xs →
     ∃ ip : Int, ∃ w' : World,
@@ -1280,7 +1436,12 @@ theorem insortRightList_proven : InsortRightList := by
   have hex' : ExactList w (.obj addr) xs :=
     ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
   let get : Int → Val := fun m => xs.getD m.toNat .none
-  have hord : SortedBy lt k get xs.length := listSortedBy_to_SortedBy lt k xs hsw hsorted
+  let S : Val → Prop := ProbeSet (k x) k get xs.length
+  have hSgetNat : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)) := by
+    intro j hj
+    exact Or.inr ⟨(j : Int), by omega, by omega, rfl⟩
+  have hord : SortedBy lt k get xs.length :=
+    listSortedBy_to_SortedBy lt k xs S hsw hSgetNat hsorted
   have hprobe : SeqProbe rt (.obj addr) (.c .list) get xs.length w := by
     intro m hm0 hm1
     exact callSqItem_exactList rt hex' m hm0 hm1
@@ -1349,24 +1510,29 @@ theorem insortRightList_proven : InsortRightList := by
         hright (j : Int) (by omega) (by omega) (by omega)
       have hgetj : get (j : Int) = xs.getD j .none := rfl
       rw [hgetj] at htrue
-      have := hsw.trans _ _ _ h htrue
-      rw [hsw.irrefl] at this
+      have hSx : S (k x) := Or.inl rfl
+      have hSe : S (k (xs.getD j .none)) := hSgetNat j hj2
+      have := hsw.trans (k x) (k (xs.getD j .none)) (k x) hSx hSe hSx htrue h
+      rw [hsw.irrefl (k x) hSx] at this
       cases this
-  have hsorted' := sorted_insertIdx lt k xs x ip.toNat hsw hsorted hipNat hl hr
+  have hsorted' := sorted_insertIdx lt k xs x ip.toNat hsorted hipNat hl hr
   have hperm := List.perm_insertIdx x xs hipNat
   refine ⟨ip, w.setCell addr (.val { o with body := .list (xs.insertIdx ip.toNat x) }),
     hins, ?_, hip0, hip1, hpartL, hpartR, hsorted', hperm⟩
   exact listOf_setCell_same hsize hget
 
-/-- `insort_left` on an exact sorted list: it returns `None`, inserts exactly one
-element at the leftmost valid position: every element before `ip` has `elem < x` and
-every element from `ip` on has `not (elem < x)` (so elements equal to `x` lie from `ip`
-on), the list stays sorted by the key, and the result is a permutation of `x :: xs`. -/
+/-- `insort_left` on an exact sorted list, over the values actually compared
+(`ProbeSet (k x) k get xs.length`): it returns `None`, inserts exactly one element at the
+leftmost valid position: every element before `ip` has `elem < x` and every element from
+`ip` on has `not (elem < x)` (so elements equal to `x` lie from `ip` on), the list stays
+sorted by the key, and the result is a permutation of `x :: xs`. -/
 def InsortLeftList : Prop :=
   ∀ (rt : Rt) (enterRec : String → M Unit) (a x key : Val) (xs : List Val) (w : World)
     (lt : Val → Val → Bool) (k : Val → Val),
     (∀ loc w', enterRec loc w' = .ok () w') →
-    HonestLtAt w rt lt → KeyIs rt key k → StrictWeak lt →
+    HonestLtOn w rt (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
+    KeyIs rt key k →
+    StrictWeakOn (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
     ExactList w a xs → (xs.length : Int) ≤ ssizeMax →
     ListSortedBy lt k xs →
     ∃ ip : Int, ∃ w' : World,
@@ -1384,7 +1550,12 @@ theorem insortLeftList_proven : InsortLeftList := by
   have hex' : ExactList w (.obj addr) xs :=
     ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
   let get : Int → Val := fun m => xs.getD m.toNat .none
-  have hord : SortedBy lt k get xs.length := listSortedBy_to_SortedBy lt k xs hsw hsorted
+  let S : Val → Prop := ProbeSet (k x) k get xs.length
+  have hSgetNat : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)) := by
+    intro j hj
+    exact Or.inr ⟨(j : Int), by omega, by omega, rfl⟩
+  have hord : SortedBy lt k get xs.length :=
+    listSortedBy_to_SortedBy lt k xs S hsw hSgetNat hsorted
   have hprobe : SeqProbe rt (.obj addr) (.c .list) get xs.length w := by
     intro m hm0 hm1
     exact callSqItem_exactList rt hex' m hm0 hm1
@@ -1451,27 +1622,32 @@ theorem insortLeftList_proven : InsortLeftList := by
         hleft (j : Int) (by omega) (by omega) (by omega)
       have hgetj : get (j : Int) = xs.getD j .none := rfl
       rw [hgetj] at htrue
-      have := hsw.trans _ _ _ htrue h
-      rw [hsw.irrefl] at this
+      have hSx : S (k x) := Or.inl rfl
+      have hSe : S (k (xs.getD j .none)) := hSgetNat j (by omega)
+      have := hsw.trans (k (xs.getD j .none)) (k x) (k (xs.getD j .none)) hSe hSx hSe htrue h
+      rw [hsw.irrefl (k (xs.getD j .none)) hSe] at this
       cases this
   have hr : ∀ j : Nat, ip.toNat ≤ j → j < xs.length →
       lt (k (xs.getD j .none)) (k x) = false := hpartR
-  have hsorted' := sorted_insertIdx lt k xs x ip.toNat hsw hsorted hipNat hl hr
+  have hsorted' := sorted_insertIdx lt k xs x ip.toNat hsorted hipNat hl hr
   have hperm := List.perm_insertIdx x xs hipNat
   refine ⟨ip, w.setCell addr (.val { o with body := .list (xs.insertIdx ip.toNat x) }),
     hins, ?_, hip0, hip1, hpartL, hpartR, hsorted', hperm⟩
   exact listOf_setCell_same hsize hget
 
 /-- Exact-list `insort_right` with explicit bounds `lo`, `hi`: for any `0 ≤ lo ≤ hi ≤ len(xs)`
-and a sorted list, it returns `None`, inserts at `ip ∈ [lo, hi]` with the `bisect_right`
-partition on `[lo, hi]` (so elements equal to `x` inside the range lie before `ip`), and
-the result is a permutation of `x :: xs`. Global sortedness is not claimed outside the
-full range (see `InsortRightList`). -/
+and a sorted list (comparison a strict weak order on `ProbeSet (k x) k get xs.length`), it
+returns `None`, inserts at `ip ∈ [lo, hi]` with the `bisect_right` partition on `[lo, hi]`
+(so elements equal to `x` inside the range lie before `ip`), and the result is a
+permutation of `x :: xs`. Global sortedness is not claimed outside the full range (see
+`InsortRightList`). -/
 def InsortRightBounds : Prop :=
   ∀ (rt : Rt) (enterRec : String → M Unit) (a x key : Val) (xs : List Val) (w : World)
     (lt : Val → Val → Bool) (k : Val → Val) (lo hi : Int),
     (∀ loc w', enterRec loc w' = .ok () w') →
-    HonestLtAt w rt lt → KeyIs rt key k → StrictWeak lt →
+    HonestLtOn w rt (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
+    KeyIs rt key k →
+    StrictWeakOn (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
     ExactList w a xs → 0 ≤ lo → lo ≤ hi → hi ≤ xs.length →
     (xs.length : Int) ≤ ssizeMax → ListSortedBy lt k xs →
     ∃ ip : Int, ∃ w' : World,
@@ -1490,7 +1666,12 @@ theorem insortRightBounds_proven : InsortRightBounds := by
   have hex' : ExactList w (.obj addr) xs :=
     ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
   let get : Int → Val := fun m => xs.getD m.toNat .none
-  have hord : SortedBy lt k get xs.length := listSortedBy_to_SortedBy lt k xs hsw hsorted
+  let S : Val → Prop := ProbeSet (k x) k get xs.length
+  have hSgetNat : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)) := by
+    intro j hj
+    exact Or.inr ⟨(j : Int), by omega, by omega, rfl⟩
+  have hord : SortedBy lt k get xs.length :=
+    listSortedBy_to_SortedBy lt k xs S hsw hSgetNat hsorted
   have hprobe : SeqProbe rt (.obj addr) (.c .list) get xs.length w := by
     intro m hm0 hm1
     exact callSqItem_exactList rt hex' m hm0 hm1
@@ -1551,14 +1732,17 @@ theorem insortRightBounds_proven : InsortRightBounds := by
     hins, ?_, hip0, hip1', hpartL, hpartR, hperm⟩
   exact listOf_setCell_same hsize hget
 
-/-- Exact-list `insort_left` with explicit bounds `lo`, `hi`: it returns `None`, inserts at
-`ip ∈ [lo, hi]` with the `bisect_left` partition on `[lo, hi]` (elements equal to `x`
-inside the range lie from `ip` on), and the result is a permutation of `x :: xs`. -/
+/-- Exact-list `insort_left` with explicit bounds `lo`, `hi`, over the values actually
+compared (`ProbeSet (k x) k get xs.length`): it returns `None`, inserts at `ip ∈ [lo, hi]`
+with the `bisect_left` partition on `[lo, hi]` (elements equal to `x` inside the range lie
+from `ip` on), and the result is a permutation of `x :: xs`. -/
 def InsortLeftBounds : Prop :=
   ∀ (rt : Rt) (enterRec : String → M Unit) (a x key : Val) (xs : List Val) (w : World)
     (lt : Val → Val → Bool) (k : Val → Val) (lo hi : Int),
     (∀ loc w', enterRec loc w' = .ok () w') →
-    HonestLtAt w rt lt → KeyIs rt key k → StrictWeak lt →
+    HonestLtOn w rt (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
+    KeyIs rt key k →
+    StrictWeakOn (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
     ExactList w a xs → 0 ≤ lo → lo ≤ hi → hi ≤ xs.length →
     (xs.length : Int) ≤ ssizeMax → ListSortedBy lt k xs →
     ∃ ip : Int, ∃ w' : World,
@@ -1577,7 +1761,12 @@ theorem insortLeftBounds_proven : InsortLeftBounds := by
   have hex' : ExactList w (.obj addr) xs :=
     ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
   let get : Int → Val := fun m => xs.getD m.toNat .none
-  have hord : SortedBy lt k get xs.length := listSortedBy_to_SortedBy lt k xs hsw hsorted
+  let S : Val → Prop := ProbeSet (k x) k get xs.length
+  have hSgetNat : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)) := by
+    intro j hj
+    exact Or.inr ⟨(j : Int), by omega, by omega, rfl⟩
+  have hord : SortedBy lt k get xs.length :=
+    listSortedBy_to_SortedBy lt k xs S hsw hSgetNat hsorted
   have hprobe : SeqProbe rt (.obj addr) (.c .list) get xs.length w := by
     intro m hm0 hm1
     exact callSqItem_exactList rt hex' m hm0 hm1
@@ -1832,9 +2021,10 @@ theorem internalBisectLeft_enterRec_err
     rw [M.bind_app, hrec]
 
 /-- Failure paths of `_bisectmodule.c`: a `PySequence_Size` failure with `hi = -1`
-(`BisectHiMinusOne`), a `get_sq_item` failure, a `Py_EnterRecursiveCall` failure, and a
-key-call failure in `insort` all propagate the exception unchanged with the world the
-callback left, before any insertion. -/
+(`BisectHiMinusOne`), a `get_sq_item` failure, a `Py_EnterRecursiveCall` failure, a
+key-call failure in `insort`, and a failed search inside the `insort` bodies (`if (index
+< 0) return NULL`, :215-216 and :397-398) all propagate the exception unchanged with the
+world the callback left, before any insertion. -/
 def BisectFailure : Prop :=
   ∀ (rt : Rt) (enterRec : String → M Unit) (list item key : Val) (lo hi n : Int)
     (w w' : World),
@@ -1852,11 +2042,23 @@ def BisectFailure : Prop :=
       internalBisectLeft rt enterRec list item lo hi key w = .err e w') ∧
     (∀ e x, key.is .none = false → pyCallOneArg rt key x w = .err e w' →
       insortRightImpl rt enterRec list x lo hi key w = .err e w' ∧
+      insortLeftImpl rt enterRec list x lo hi key w = .err e w') ∧
+    (∀ x e, key.is .none = true →
+      internalBisectRight rt enterRec list x lo hi key w = .err e w' →
+      insortRightImpl rt enterRec list x lo hi key w = .err e w') ∧
+    (∀ x e, key.is .none = true →
+      internalBisectLeft rt enterRec list x lo hi key w = .err e w' →
+      insortLeftImpl rt enterRec list x lo hi key w = .err e w') ∧
+    (∀ x kx w1 e, key.is .none = false → pyCallOneArg rt key x w = .ok kx w1 →
+      internalBisectRight rt enterRec list kx lo hi key w1 = .err e w' →
+      insortRightImpl rt enterRec list x lo hi key w = .err e w') ∧
+    (∀ x kx w1 e, key.is .none = false → pyCallOneArg rt key x w = .ok kx w1 →
+      internalBisectLeft rt enterRec list kx lo hi key w1 = .err e w' →
       insortLeftImpl rt enterRec list x lo hi key w = .err e w')
 
 theorem bisectFailure_proven : BisectFailure := by
   intro rt enterRec list item key lo hi n w w'
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e hsize hget
     exact ⟨by rw [bisectRightImpl]; exact internalBisectRight_getSqItem_err rt enterRec list item key lo hi n w w' e hsize hget,
       by rw [bisectLeftImpl]; exact internalBisectLeft_getSqItem_err rt enterRec list item key lo hi n w w' e hsize hget⟩
@@ -1873,5 +2075,27 @@ theorem bisectFailure_proven : BisectFailure := by
     · unfold insortLeftImpl
       rw [if_neg hnot]
       rw [M.bind_app, hkeycall]
+  · intro x e hnone hsearch
+    unfold insortRightImpl
+    rw [if_pos hnone]
+    rw [M.bind_app, hsearch]
+  · intro x e hnone hsearch
+    unfold insortLeftImpl
+    rw [if_pos hnone]
+    rw [M.bind_app, hsearch]
+  · intro x kx w1 e hf hkeycall hsearch
+    have hnot : ¬ (key.is .none = true) := by simp [hf]
+    unfold insortRightImpl
+    rw [if_neg hnot]
+    rw [M.bind_app, hkeycall]
+    dsimp only
+    rw [M.bind_app, hsearch]
+  · intro x kx w1 e hf hkeycall hsearch
+    have hnot : ¬ (key.is .none = true) := by simp [hf]
+    unfold insortLeftImpl
+    rw [if_neg hnot]
+    rw [M.bind_app, hkeycall]
+    dsimp only
+    rw [M.bind_app, hsearch]
 
 end PyLean.Bisect
