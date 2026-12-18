@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.Registry
 import PyLean.Bltin.Rows.All
+import PyLean.Bltin.Rows.Any
 import PyLean.Bltin.Rows.Ascii
 import PyLean.Bltin.Rows.Bin
 import PyLean.Bltin.Rows.Callable
@@ -31,6 +32,7 @@ open PyLean.Registry PyLean.Diff
 
 def entries : List Entry :=
   PyLean.Bltin.All.entries ++
+  PyLean.Bltin.Any.entries ++
   PyLean.Bltin.Ascii.entries ++
   PyLean.Bltin.Bin.entries ++
   PyLean.Bltin.Callable.entries ++
@@ -56,6 +58,7 @@ def entries : List Entry :=
 -- A list, not an `orElse` chain: the chain's elaboration grew with every row and hit the heartbeat limit at 18 rows.
 def handlers : List Handler :=
   [PyLean.Bltin.All.handler,
+   PyLean.Bltin.Any.handler,
    PyLean.Bltin.Ascii.handler,
    PyLean.Bltin.Bin.handler,
    PyLean.Bltin.Callable.handler,
