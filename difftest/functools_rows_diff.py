@@ -474,6 +474,54 @@ def run_lru_reduce_copy(c):
     return {"ok": [r, same, deep]}
 
 
+PDROP_LOG = []
+
+
+class PDrop:
+    def __init__(self, name):
+        self.name = name
+
+    def __call__(self, *a, **k):
+        return None
+
+    def __del__(self):
+        PDROP_LOG.append(self.name)
+
+
+class PCB:
+    def __init__(self, name, raises):
+        self.name, self.raises = name, raises
+
+    def __call__(self, ref):
+        PDROP_LOG.append(self.name)
+        if self.raises:
+            raise ValueError(self.name)
+
+
+def _punraisable(u):
+    PDROP_LOG.append("U:" + str(u.exc_value))
+
+
+def gen_partial_dealloc(rng):
+    m = rng.choice([0, 0, 1, 2, 3, 5])
+    return {"mod": "corelibs", "fn": "functools.rows_partial_dealloc",
+            "weakrefs": [{"name": f"c{i}", "raises": rng.random() < 0.3} for i in range(m)]}
+
+
+def run_partial_dealloc(c):
+    PDROP_LOG.clear()
+    old = sys.unraisablehook
+    sys.unraisablehook = _punraisable
+    try:
+        p = functools.partial(PDrop("fn"), PDrop("args"), k=PDrop("kw"))
+        p.d = PDrop("dict")
+        wrs = [weakref.ref(p, PCB(x["name"], x["raises"])) for x in c["weakrefs"]]
+        del p, wrs
+        return {"ok": list(PDROP_LOG)}
+    finally:
+        sys.unraisablehook = old
+
+
 def gen_lru_dealloc(rng):
     m = rng.choice([0, 0, 1, 2, 3, 5])
     return {"mod": "corelibs", "fn": "functools.rows_lru_dealloc",
@@ -544,6 +592,7 @@ GENS = {
     "cache_info": gen_cache_info,
     "lru_reduce_copy": gen_lru_reduce_copy,
     "lru_dealloc": gen_lru_dealloc,
+    "partial_dealloc": gen_partial_dealloc,
     "lru_call": gen_lru_call,
     "placeholder": gen_placeholder,
 }
@@ -558,6 +607,7 @@ RUNS = {
     "cache_info": run_cache_info,
     "lru_reduce_copy": run_lru_reduce_copy,
     "lru_dealloc": run_lru_dealloc,
+    "partial_dealloc": run_partial_dealloc,
     "lru_call": run_lru_call,
     "placeholder": run_placeholder,
 }

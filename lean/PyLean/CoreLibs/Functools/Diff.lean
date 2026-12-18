@@ -895,7 +895,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let r := partialNewC35 (fun _ => false) merge none (if nofunc then none else some func) args kw
     let fnTag : Fn Int → String := fun f => match f with | .pobj _ _ _ _ _ _ => "partial" | _ => "base"
     let callJ : PObjC Int → Json := fun o =>
-      encPy calledJ (partialCallC35 (-1) (fun o' _ k => .ok (o', mergeKw o'.kw k))
+      encPy calledJ (partialCallC35 (-1)
         ⟨o.fn, o.args, o.kw, o.phcount⟩ callArgs [])
     pure (encPy (fun o => Json.mkObj [
       ("fn", toJson (fnTag o.fn)), ("args", toJson (o.args.map pargJ)),
@@ -907,13 +907,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     let ph ← getInt j "ph"
     let args ← getIntList j "args"
     let kw ← parseKwV (← field j "kw")
-    let mergeMode ← getStr j "merge"
     let obj : PCallObj Int := ⟨.base base, pargs, pkw, ph⟩
-    let merge : PCallObj Int → List (String × Int) → List (String × Int) →
-        Py (PCallObj Int × List (String × Int)) :=
-      if mergeMode == "err" then fun _ _ _ => .error (.valueError "eq")
-      else fun o _ k => .ok (o, mergeKw o.kw k)
-    pure (encPy calledJ (partialCallC35 (-1) merge obj args kw))
+    pure (encPy calledJ (partialCallC35 (-1) obj args kw))
   | "rows_partial_setvectorcall" =>
     let fnKind ← getStr j "fnKind"
     let args ← getIntList j "args"
@@ -1053,9 +1048,12 @@ def run (fn : String) (j : Json) : Except String Json := do
           | _ => toJson "?")]
       | .err (.exc _ m _) _ => Json.mkObj [("exc", toJson "AttributeError"), ("msg", toJson m)]
       | .err _ _ => Json.mkObj [("exc", toJson "?"), ("msg", toJson "?")]
-    let c1 := lruCopy (1 : Nat)
-    let c2 := lruCopy (lruCopy (1 : Nat))
-    pure (okJ (toJson [rj, toJson (decide (c1 = 1)), toJson (decide (c2 = 1))]))
+    let self : LruRef Int Int := ⟨0, .infinite, emptyC⟩
+    let (c1, n1) := lruCopy 1 self
+    let (c2, n2) := lruDeepcopy 1 c1
+    pure (okJ (toJson [rj,
+      toJson (decide (c1 = self) && decide (n1 = 1)),
+      toJson (decide (c2 = self) && decide (n2 = 1))]))
   | "rows_lru_call" =>
     let mOpt ← match ← field j "maxsize" with
       | .null => pure (none : Option Int)
@@ -1082,18 +1080,38 @@ def run (fn : String) (j : Json) : Except String Json := do
     let c2 := match new.mode with | .uncached => 0 | _ => s2.cache.length
     pure (okJ (toJson [encPy toJson r1, toJson h1, toJson mi1, toJson mxout, toJson c1,
       encPy toJson r2, toJson h2, toJson mi2, toJson c2]))
+  | "rows_partial_dealloc" =>
+    let wrs ← (← field j "weakrefs").getArr?
+    let names ← wrs.toList.mapM (fun w => do
+      match w.getObjVal? "name", w.getObjVal? "raises" with
+      | .ok nameJ, .ok raisesJ => return (← nameJ.getStr?, ← raisesJ.getBool?)
+      | _, _ => throw "rows_partial_dealloc: weakref")
+    let call : (String × Bool) → PartialObj (List String) → List String → List String :=
+      fun p _ log => log ++ [p.1] ++ (if p.2 then ["U:" ++ p.1] else [])
+    let obj : PartialObj (List String) :=
+      { fn := some (fun log => log ++ ["fn"]), args := some (fun log => log ++ ["args"]),
+        kw := some (fun log => log ++ ["kw"]), dict := some (fun log => log ++ ["dict"]) }
+    let s : PartialDeallocState (List String) (String × Bool) :=
+      { obj := obj, wrs := names.reverse, world := [] }
+    let out := partialDealloc call s
+    pure (okJ (Json.arr (out.world.map toJson).toArray))
   | "rows_lru_dealloc" =>
     let wrs ← (← field j "weakrefs").getArr?
     let names ← wrs.toList.mapM (fun w => do
       match w.getObjVal? "name", w.getObjVal? "raises" with
       | .ok nameJ, .ok raisesJ => return (← nameJ.getStr?, ← raisesJ.getBool?)
       | _, _ => throw "rows_lru_dealloc: weakref")
-    let h : WeakDeallocHooks (List String) := {
-      clearWeakrefs := fun log => names.reverse.foldl (fun acc p =>
-        acc ++ [p.1] ++ (if p.2 then ["U:" ++ p.1] else [])) log
-      dropFields := fun log => log ++ ["drop"] }
-    let w := lruCacheDealloc h (!names.isEmpty) []
-    pure (okJ (Json.arr (w.map toJson).toArray))
+    let call : (String × Bool) → LruObj (List String) → List String → List String :=
+      fun p _ log => log ++ [p.1] ++ (if p.2 then ["U:" ++ p.1] else [])
+    let obj : LruObj (List String) :=
+      { ringLinked := true, ring := [fun log => log ++ ["drop"]],
+        cache := some (fun log => log), func := some (fun log => log),
+        kwd_mark := some (fun log => log), lru_list_elem_type := some (fun log => log),
+        cache_info_type := some (fun log => log), dict := some (fun log => log) }
+    let s : LruDeallocState (List String) (String × Bool) :=
+      { obj := obj, wrs := names.reverse, world := [] }
+    let out := lruCacheDealloc call s
+    pure (okJ (Json.arr (out.world.map toJson).toArray))
   | _ => throw s!"unknown fn functools.{fn}"
 
 def handler : Handler := fun fn j => some (run fn j)

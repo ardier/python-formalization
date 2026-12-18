@@ -1,6 +1,7 @@
 import PyLean.CoreLibs.Functools.DescrProps
 import PyLean.CoreLibs.Functools.LruPtrProps
 import PyLean.CoreLibs.Functools.CompareProps
+import PyLean.CoreLibs.Functools.PartialProps
 import PyLean.TypeObj.Wrappers
 import PyLean.TypeObj.Interp
 
@@ -22,47 +23,154 @@ open PyLean
 
 /-! ### Deallocation: the weakref callbacks before the field releases -/
 
-/-- What `partial_dealloc` (:348-357) and `lru_cache_dealloc` (:1731-1742) do that Python can see,
-as hooks on a world `W`: the weak references' callbacks (`PyObject_ClearWeakRefs` through
-`FT_CLEAR_WEAKREFS`) and the release of the object's references (the `Py_CLEAR`s of
-`partial_clear` / `lru_cache_tp_clear`, whose decrefs can run `__del__`, the finalization scope
-limit). -/
-structure WeakDeallocHooks (W : Type) where
-  clearWeakrefs : W → W
-  dropFields : W → W
+/-- `PyObject_ClearWeakRefs` (`Objects/weakrefobject.c:1038-1117`): the weakref list is
+cleared first, then each weakref's callback is called in list order (head first) with the
+object's fields still held (`obj`); a callback exception is reported unraisable and does not
+stop the remaining callbacks (`handle_callback`, :1016-1029). -/
+def clearWeakrefs {W β Obj : Type} (call : β → Obj → W → W) (obj : Obj)
+    (wrs : List β) (w : W) : W :=
+  wrs.foldl (fun w cb => call cb obj w) w
+
+/-- The four reference fields `partial_clear` clears in order (`Modules/_functoolsmodule.c:
+325-333`): each is `none` for a NULL field, or its decref effect on the world (finalizers are
+the callbacks). -/
+structure PartialObj (W : Type) where
+  fn : Option (W → W)
+  args : Option (W → W)
+  kw : Option (W → W)
+  dict : Option (W → W)
+
+structure PartialDeallocState (W β : Type) where
+  obj : PartialObj W
+  wrs : List β
+  world : W
+
+/-- `partial_clear` (:325-333): `Py_CLEAR(pto->fn)`, then `args`, then `kw`, then `dict`. -/
+def partialClear {W : Type} (o : PartialObj W) (w : W) : W :=
+  let w1 := match o.fn with | some f => f w | none => w
+  let w2 := match o.args with | some f => f w1 | none => w1
+  let w3 := match o.kw with | some f => f w2 | none => w2
+  match o.dict with | some f => f w3 | none => w3
 
 /-- `partial_dealloc` (Modules/_functoolsmodule.c:348-357): untrack (no visible effect),
-`FT_CLEAR_WEAKREFS(self, weakreflist)` (:353, `Include/internal/pycore_weakref.h:32-52`), then
-`partial_clear` (:354), `tp_free` and `Py_DECREF(tp)` (:355-356). -/
-def partialDealloc {W : Type} (h : WeakDeallocHooks W) (hasWeakrefs : Bool) (w : W) : W :=
-  let w1 := if hasWeakrefs then h.clearWeakrefs w else w
-  h.dropFields w1
+`FT_CLEAR_WEAKREFS` (:353: weakref list cleared, callbacks run with the fields still held),
+then `partial_clear` (:354) clears fn, args, kw, dict in that order, then `tp_free` and
+`Py_DECREF(tp)` (:355-356, no visible effect). -/
+def partialDealloc {W β : Type} (call : β → PartialObj W → W → W)
+    (s : PartialDeallocState W β) : PartialDeallocState W β :=
+  let w0 := if s.wrs = [] then s.world else clearWeakrefs call s.obj s.wrs s.world
+  let w1 := partialClear s.obj w0
+  { obj := ⟨none, none, none, none⟩, wrs := [], world := w1 }
 
-/-- `lru_cache_dealloc` (Modules/_functoolsmodule.c:1731-1742): untrack, `FT_CLEAR_WEAKREFS(op,
-obj->weakreflist)` (:1737), then `lru_cache_tp_clear(op)` (:1739), `tp_free` and `Py_DECREF(tp)`
-(:1740-1741). -/
-def lruCacheDealloc {W : Type} (h : WeakDeallocHooks W) (hasWeakrefs : Bool) (w : W) : W :=
-  let w1 := if hasWeakrefs then h.clearWeakrefs w else w
-  h.dropFields w1
-
-/-- `partial_dealloc` for every world and hooks: a partial with weak references runs their
-callbacks first, in the world as it is, and only then releases its fields, in the world the
-callbacks left; without weak references it runs no callback (bpo-31095: untrack comes first). -/
+/-- `partial_dealloc` for every world, weakref list and field effects: the weakref list is
+cleared and the callbacks run in list order with the fields still held before any field is
+released; the fields are cleared in the C order fn, args, kw, dict (a NULL field releases
+nothing); the final object has no fields and no weakrefs. -/
 def PartialDeallocOrder : Prop :=
-  ∀ (W : Type) (h : WeakDeallocHooks W) (w : W),
-    partialDealloc h true w = h.dropFields (h.clearWeakrefs w) ∧
-    partialDealloc h false w = h.dropFields w
+  ∀ (W β : Type) (call : β → PartialObj W → W → W)
+    (obj : PartialObj W) (wrs : List β) (w : W),
+    let s : PartialDeallocState W β := { obj := obj, wrs := wrs, world := w }
+    let w0 := if wrs = [] then w else clearWeakrefs call obj wrs w
+    (partialDealloc call s).wrs = [] ∧
+    (partialDealloc call s).obj = ⟨none, none, none, none⟩ ∧
+    (partialDealloc call s).world = partialClear obj w0 ∧
+    (∀ f a k d, obj = ⟨some f, some a, some k, some d⟩ →
+      (partialDealloc call s).world = d (k (a (f w0)))) ∧
+    (obj = ⟨none, none, none, none⟩ → (partialDealloc call s).world = w0) ∧
+    (∀ c1 c2, wrs = [c1, c2] →
+      (partialDealloc call s).world =
+        partialClear obj (call c2 obj (call c1 obj w))) ∧
+    (∀ c1, wrs = [c1] →
+      (partialDealloc call s).world = partialClear obj (call c1 obj w))
 
-theorem partialDeallocOrder_proven : PartialDeallocOrder := fun _ _ _ => ⟨rfl, rfl⟩
+theorem partialDeallocOrder_proven : PartialDeallocOrder := by
+  intro W β call obj wrs w
+  refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  · intro f a k d h; subst h; rfl
+  · intro h; subst h; simp [partialDealloc, partialClear]
+  · intro c1 c2 h; subst h; simp [partialDealloc, clearWeakrefs, List.foldl]
+  · intro c1 h; subst h; simp [partialDealloc, clearWeakrefs, List.foldl]
 
-/-- `lru_cache_dealloc` for every world and hooks: the weak reference callbacks run before
-`lru_cache_tp_clear` releases the cache, function and other references. -/
+/-- The fields `lru_cache_tp_clear` clears (`Modules/_functoolsmodule.c:1716-1727`): the
+detached link chain (`ring`) and the six `Py_CLEAR` fields in order. -/
+structure LruObj (W : Type) where
+  /-- `root->next != root`: the ring has links (`lru_cache_unlink_list`, :1695-1704). -/
+  ringLinked : Bool
+  /-- The link chain from `root->next` on, each link's decref effect in walk order. -/
+  ring : List (W → W)
+  cache : Option (W → W)
+  func : Option (W → W)
+  kwd_mark : Option (W → W)
+  lru_list_elem_type : Option (W → W)
+  cache_info_type : Option (W → W)
+  dict : Option (W → W)
+
+structure LruDeallocState (W β : Type) where
+  obj : LruObj W
+  wrs : List β
+  world : W
+
+/-- `lru_cache_tp_clear` (:1716-1727): `lru_cache_unlink_list(self)` detaches the ring (no
+links when `root->next == root`), then `Py_CLEAR(cache)`, `func`, `kwd_mark`,
+`lru_list_elem_type`, `cache_info_type`, `dict`, then `lru_cache_clear_list(list)` releases
+the detached chain left to right. -/
+def lruCacheClear {W : Type} (o : LruObj W) (w : W) : W :=
+  let detached := if o.ringLinked then o.ring else []
+  let w1 := match o.cache with | some f => f w | none => w
+  let w2 := match o.func with | some f => f w1 | none => w1
+  let w3 := match o.kwd_mark with | some f => f w2 | none => w2
+  let w4 := match o.lru_list_elem_type with | some f => f w3 | none => w3
+  let w5 := match o.cache_info_type with | some f => f w4 | none => w4
+  let w6 := match o.dict with | some f => f w5 | none => w5
+  detached.foldl (fun w rel => rel w) w6
+
+/-- `lru_cache_dealloc` (Modules/_functoolsmodule.c:1731-1742): untrack (no visible
+effect), `FT_CLEAR_WEAKREFS` (:1737: weakref list cleared, callbacks run with the fields
+still held), `lru_cache_tp_clear` (:1739), `tp_free` and `Py_DECREF(tp)` (:1740-1741, no
+visible effect). -/
+def lruCacheDealloc {W β : Type} (call : β → LruObj W → W → W)
+    (s : LruDeallocState W β) : LruDeallocState W β :=
+  let w0 := if s.wrs = [] then s.world else clearWeakrefs call s.obj s.wrs s.world
+  let w1 := lruCacheClear s.obj w0
+  { obj := ⟨false, [], none, none, none, none, none, none⟩, wrs := [], world := w1 }
+
+/-- `lru_cache_dealloc` for every world, weakref list and field effects: the weakref list
+is cleared and the callbacks run in list order with the fields still held before any field
+is released; `lru_cache_tp_clear` then unlinks the ring (no links when `ringLinked` is
+false), clears cache, func, kwd_mark, lru_list_elem_type, cache_info_type and dict in that
+order, and releases the detached link chain left to right; the final object has no fields,
+no ring and no weakrefs. -/
 def LruCacheDeallocOrder : Prop :=
-  ∀ (W : Type) (h : WeakDeallocHooks W) (w : W),
-    lruCacheDealloc h true w = h.dropFields (h.clearWeakrefs w) ∧
-    lruCacheDealloc h false w = h.dropFields w
+  ∀ (W β : Type) (call : β → LruObj W → W → W)
+    (obj : LruObj W) (wrs : List β) (w : W),
+    let s : LruDeallocState W β := { obj := obj, wrs := wrs, world := w }
+    let w0 := if wrs = [] then w else clearWeakrefs call obj wrs w
+    (lruCacheDealloc call s).wrs = [] ∧
+    (lruCacheDealloc call s).obj = ⟨false, [], none, none, none, none, none, none⟩ ∧
+    (lruCacheDealloc call s).world = lruCacheClear obj w0 ∧
+    (∀ c1 c2, wrs = [c1, c2] →
+      (lruCacheDealloc call s).world =
+        lruCacheClear obj (call c2 obj (call c1 obj w))) ∧
+    (obj.ringLinked = false → (lruCacheDealloc call s).world = lruCacheClear { obj with ring := [] } w0) ∧
+    (∀ c f u k l ci d r1 r2,
+      obj = ⟨c, [r1, r2], some f, some u, some k, some l, some ci, some d⟩ →
+      (lruCacheDealloc call s).world =
+        if c then r2 (r1 (d (ci (l (k (u (f w0)))))))
+        else d (ci (l (k (u (f w0)))))) ∧
+    (∀ c f u k l ci d,
+      obj = ⟨c, [], some f, some u, some k, some l, some ci, some d⟩ →
+      (lruCacheDealloc call s).world = d (ci (l (k (u (f w0))))))
 
-theorem lruCacheDeallocOrder_proven : LruCacheDeallocOrder := fun _ _ _ => ⟨rfl, rfl⟩
+theorem lruCacheDeallocOrder_proven : LruCacheDeallocOrder := by
+  intro W β call obj wrs w
+  refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  · intro c1 c2 h; subst h; simp [lruCacheDealloc, clearWeakrefs, List.foldl]
+  · intro h; simp [lruCacheDealloc, lruCacheClear, h]
+  · intro c f u k l ci d r1 r2 h; subst h
+    simp [lruCacheDealloc, lruCacheClear, List.foldl]
+    cases c <;> rfl
+  · intro c f u k l ci d h; subst h
+    simp [lruCacheDealloc, lruCacheClear, List.foldl]
 
 /-! ### `partial_setvectorcall` -/
 
@@ -509,91 +617,137 @@ structure PCallObj (α : Type) where
 def missingMsgInt (ph : Int) (got : Nat) : String :=
   s!"missing positional arguments in 'partial' call; expected at least {ph}, got {got}"
 
-/-- `partial_call` (Modules/_functoolsmodule.c:592-675): `pto_phcount` is read at :600 before
-the keyword merge; the merge (:610-629) is the fallible hook (when the stored keywords are
-nonempty), which may re-enter and replace the object's `fn`, `args` and `phcount`; the positional
-merge then reads the *new* `pto->args` (:634), while the local `pto_phcount` stays the one read at
-:600 (:633, :635); the call uses the new `pto->fn` (:671). `phv` is the `Placeholder` object passed
-through when a stored placeholder is not replaced (the `phcount == 0` concatenation, :664). -/
-def partialCallC35 {α : Type} (phv : α)
-    (merge : PCallObj α → List (String × α) → List (String × α) → Py (PCallObj α × List (String × α)))
-    (obj : PCallObj α) (args : List α) (kw : List (String × α)) : Py (Called α) :=
+theorem cCallFirst_eq_cMergeLoop {α : Type} (args : List α) :
+    ∀ (pargs : List (PArg α)) (j : Nat),
+      cCallFirst pargs j args = cMergeLoop args pargs j
+  | [], j => rfl
+  | .ph :: rest, j => by
+    cases h : args[j]? with
+    | none => simp [cCallFirst, cMergeLoop, h]
+    | some a =>
+      simp only [cCallFirst, cMergeLoop, h, cCallFirst_eq_cMergeLoop args rest (j + 1)]
+      cases cMergeLoop args rest (j + 1) <;> rfl
+  | .val v :: rest, j => by
+    simp only [cCallFirst, cMergeLoop, cCallFirst_eq_cMergeLoop args rest j]
+    cases cMergeLoop args rest j <;> rfl
+
+/-- The C loop of `partial_call` and the shared merge loop of `partialCallC`/`partial_vectorcall`
+are the same loop (`Modules/_functoolsmodule.c:645-660`). -/
+theorem cCallMerge_eq_cMerge {α : Type} (pargs : List (PArg α)) (ph : Nat) (args : List α)
+    (hph : ph ≤ args.length) :
+    cCallMerge pargs (ph : Int) args = cMerge pargs ph args := by
+  unfold cCallMerge cMerge
+  rw [cCallFirst_eq_cMergeLoop args pargs 0]
+  cases h : cMergeLoop args pargs 0 with
+  | none => rfl
+  | some p =>
+    obtain ⟨h0, j⟩ := p
+    have hextra : ¬ ((args.length : Int) - (ph : Int) < 0) := by omega
+    have hnat : (((args.length : Int) - (ph : Int)).toNat) = args.length - ph := by omega
+    simp [h, hextra, hnat]
+
+/-- On a well-formed partial (`ph = phcount`) with enough call arguments, C's positional merge
+fills the placeholders left to right and yields `fillCall` (`Modules/_functoolsmodule.c:633-661`). -/
+theorem cCallMerge_fillCall {α : Type} (pargs : List (PArg α)) (args : List α)
+    (h : phCount pargs ≤ args.length) :
+    cCallMerge pargs (phCount pargs : Int) args = some (fillCall pargs args) := by
+  rw [cCallMerge_eq_cMerge pargs (phCount pargs) args h]
+  exact cMerge_ok pargs args h
+
+/-- `partial_call` (Modules/_functoolsmodule.c:592-675): `pto_phcount` is read at :600 and
+`nargs < pto_phcount` raises before any keyword work (:601-605); with stored keywords empty the
+call keywords pass through (:610-612); otherwise `PyDict_Copy(pto->kw)` then `PyDict_Merge(...,
+kwargs, 1)` (:618-629) copies the stored keywords and overlays the call keywords, i.e. `mergeKw`
+(later keys override stored ones; keys stay strings, so no user code runs); the positional merge
+(:633-661) fills stored placeholders from the call arguments left to right, reading past the end
+of the call arguments as `oobRead`; the call uses the stored function (:671). `phv` is the
+`Placeholder` object passed through when `phcount == 0` (:664). -/
+def partialCallC35 {α : Type} (phv : α) (obj : PCallObj α)
+    (args : List α) (kw : List (String × α)) : Py (Called α) :=
   if (args.length : Int) < obj.phcount then
     .error (.typeError (missingMsgInt obj.phcount args.length))
   else
-    let merged : Py (PCallObj α × List (String × α)) :=
-      match obj.kw with
-      | [] => .ok (obj, kw)
-      | _ :: _ => merge obj obj.kw kw
-    match merged with
-    | .error e => .error e
-    | .ok (obj2, totKw) =>
-      if obj.phcount = 0 then
-        callFn obj2.fn (obj2.args.map (rawArg phv) ++ args) totKw
-      else
-        match cCallMerge obj2.args obj.phcount args with
-        | none => .error oobRead
-        | some tot => callFn obj2.fn tot totKw
+    let totKw := if obj.kw = [] then kw else mergeKw obj.kw kw
+    if obj.phcount = 0 then
+      callFn obj.fn (obj.args.map (rawArg phv) ++ args) totKw
+    else
+      match cCallMerge obj.args obj.phcount args with
+      | none => .error oobRead
+      | some tot => callFn obj.fn tot totKw
 
-/-- `partial_call` for every object, call and merge hook: the `nargs < pto_phcount` check at
-:601-605 gives its exact TypeError before the merge; with no stored keywords the call keywords
-are passed through; otherwise the merge hook runs and its exception propagates; the positional
-merge uses the post-merge `args` and `fn`, the pre-merge `phcount`, and an unchecked read past the
-call arguments is `oobRead`; the call is `callFn` with the merged tuple and keywords. -/
+/-- `partial_call` for every object, call and keyword list: the `nargs < pto_phcount` check at
+:601-605 gives its exact TypeError before any keyword merge; with stored keywords empty the call
+keywords pass through and otherwise `mergeKw` overlays them on the stored ones (later call keywords
+win); the positional merge uses the pre-merge `phcount` and the C loops, with an unchecked read past
+the call arguments as `oobRead`; the call is `callFn` with the merged tuple and keywords. On a
+well-formed partial (`phcount = phCount args`, no trailing Placeholder) the result is the documented
+one: placeholders filled left to right from the call arguments (`fillCall`), call keywords
+overriding stored ones, and equal to `partialCallC` with the same arguments. -/
 def PartialCallC35Body : Prop :=
-  ∀ (α : Type) (phv : α)
-    (merge : PCallObj α → List (String × α) → List (String × α) → Py (PCallObj α × List (String × α)))
-    (obj : PCallObj α) (args : List α) (kw : List (String × α)),
+  ∀ (α : Type) (phv : α) (obj : PCallObj α) (args : List α) (kw : List (String × α)),
+    let totKw := if obj.kw = [] then kw else mergeKw obj.kw kw
     ((args.length : Int) < obj.phcount →
-      partialCallC35 phv merge obj args kw = .error (.typeError (missingMsgInt obj.phcount args.length))) ∧
-    ((args.length : Int) ≥ obj.phcount →
-      (obj.kw = [] →
-        (if obj.phcount = 0 then
-          partialCallC35 phv merge obj args kw =
-            callFn obj.fn (obj.args.map (rawArg phv) ++ args) kw
-         else
-          (∀ tot, cCallMerge obj.args obj.phcount args = some tot →
-            partialCallC35 phv merge obj args kw = callFn obj.fn tot kw) ∧
-          (cCallMerge obj.args obj.phcount args = none →
-            partialCallC35 phv merge obj args kw = .error oobRead))) ∧
-      (obj.kw ≠ [] →
-        (∀ obj2 totKw, merge obj obj.kw kw = .ok (obj2, totKw) →
-          (if obj.phcount = 0 then
-            partialCallC35 phv merge obj args kw =
-              callFn obj2.fn (obj2.args.map (rawArg phv) ++ args) totKw
-           else
-            (∀ tot, cCallMerge obj2.args obj.phcount args = some tot →
-              partialCallC35 phv merge obj args kw = callFn obj2.fn tot totKw) ∧
-            (cCallMerge obj2.args obj.phcount args = none →
-              partialCallC35 phv merge obj args kw = .error oobRead))) ∧
-        (∀ e, merge obj obj.kw kw = .error e → partialCallC35 phv merge obj args kw = .error e)))
+      partialCallC35 phv obj args kw = .error (.typeError (missingMsgInt obj.phcount args.length))) ∧
+    (¬ ((args.length : Int) < obj.phcount) →
+      (obj.phcount = 0 →
+        partialCallC35 phv obj args kw = callFn obj.fn (obj.args.map (rawArg phv) ++ args) totKw) ∧
+      (obj.phcount ≠ 0 →
+        (∀ tot, cCallMerge obj.args obj.phcount args = some tot →
+          partialCallC35 phv obj args kw = callFn obj.fn tot totKw) ∧
+        (cCallMerge obj.args obj.phcount args = none →
+          partialCallC35 phv obj args kw = .error oobRead)) ∧
+      (obj.phcount = (phCount obj.args : Int) → trailingPh obj.args = false →
+        partialCallC35 phv obj args kw =
+          callFn obj.fn (fillCall obj.args args) totKw ∧
+        partialCallC35 phv obj args kw =
+          partialCallC obj.fn obj.args obj.kw (phCount obj.args) args kw))
 
 theorem partialCallC35Body_proven : PartialCallC35Body := by
-  intro α phv merge obj args kw
-  refine ⟨fun hl => ?_, fun hge => ⟨fun hkw => ?_, fun hkw => ?_⟩⟩
+  intro α phv obj args kw
+  refine ⟨fun hl => ?_, fun hge => ?_⟩
   · simp [partialCallC35, hl]
-  · have hnot : ¬ ((args.length : Int) < obj.phcount) := by omega
-    simp only [partialCallC35, hnot, ite_false, hkw]
-    by_cases hp : obj.phcount = 0
-    · simp [hp]
-    · simp only [hp, ite_false]
-      refine ⟨fun tot ht => by simp [ht], fun hn => by simp [hn]⟩
-  · have hnot : ¬ ((args.length : Int) < obj.phcount) := by omega
-    obtain ⟨a, rest, hkw'⟩ : ∃ a rest, obj.kw = a :: rest := by
-      cases h : obj.kw with
-      | nil => exact absurd h hkw
-      | cons a rest => exact ⟨a, rest, rfl⟩
-    constructor
-    · intro obj2 totKw hm
-      have hm' : merge obj (a :: rest) kw = .ok (obj2, totKw) := by simpa [hkw'] using hm
-      simp only [partialCallC35, hnot, ite_false, hkw', hm']
-      by_cases hp : obj.phcount = 0
-      · simp [hp]
-      · simp only [hp, ite_false]
-        refine ⟨fun tot ht => by simp [ht], fun hn => by simp [hn]⟩
-    · intro e he
-      have he' : merge obj (a :: rest) kw = .error e := by simpa [hkw'] using he
-      simp only [partialCallC35, hnot, ite_false, hkw', he']
+  · have hnot : ¬ ((args.length : Int) < obj.phcount) := hge
+    refine ⟨fun hp0 => ?_, fun hpne => ?_, fun hph htr => ?_⟩
+    · have hnot0 : ¬ ((args.length : Int) < 0) := by omega
+      simp [partialCallC35, hnot0, hp0]
+    · simp only [partialCallC35, hnot, ite_false, hpne, ite_false]
+      constructor
+      · intro tot ht; simp [ht]
+      · intro hn; simp [hn]
+    · have hle : phCount obj.args ≤ args.length := by omega
+      have htot : (if obj.kw = [] then kw else mergeKw obj.kw kw) =
+          (if obj.kw.isEmpty = true then kw else mergeKw obj.kw kw) := by
+        cases obj.kw <;> rfl
+      constructor
+      · -- result is fillCall
+        simp only [partialCallC35, hnot, ite_false]
+        by_cases hp0 : obj.phcount = 0
+        · have hpz : phCount obj.args = 0 := by omega
+          simp only [hp0, ite_true]
+          rw [rawArgs_no_ph phv obj.args hpz, fillCall_no_ph obj.args args hpz]
+        · have hpne : phCount obj.args ≠ 0 := by omega
+          have hpneI : ((phCount obj.args : Int)) ≠ 0 := by omega
+          have hfill := cCallMerge_fillCall obj.args args hle
+          rw [hph, if_neg hpneI]
+          rw [hfill]
+      · -- equals partialCallC
+        unfold partialCallC
+        have hlen : ¬ (args.length < phCount obj.args) := by omega
+        simp only [hlen, ite_false]
+        rw [← htot]
+        by_cases hp0 : obj.phcount = 0
+        · have hpz : phCount obj.args = 0 := by omega
+          have hnot0 : ¬ ((args.length : Int) < 0) := by omega
+          simp only [hpz, ne_eq, not_true_eq_false, ite_false]
+          simp [partialCallC35, hnot0, hp0]
+          rw [rawArgs_no_ph phv obj.args hpz]
+        · have hpne : phCount obj.args ≠ 0 := by omega
+          have hpneI : ((phCount obj.args : Int)) ≠ 0 := by omega
+          have hfill := cCallMerge_fillCall obj.args args hle
+          have hcm := cMerge_ok obj.args args hle
+          unfold partialCallC35
+          rw [if_neg hnot, hph, if_neg hpneI]
+          rw [hfill, if_pos hpne, hcm]
 
 /-! ### `_functools_reduce_impl` -/
 
@@ -958,6 +1112,17 @@ inductive MaxArgC where
   | index (name : String) (v : Py Int)
   | other
 
+/-- Which wrapper `lru_cache_new` stored in `self->wrapper`. -/
+inductive WrapperKind where
+  | uncached
+  | infinite
+  | bounded
+
+def wrapperKindOf : LruMode → WrapperKind
+  | .uncached => .uncached
+  | .infinite => .infinite
+  | .bounded _ => .bounded
+
 /-- The fields `lru_cache_new` decides: the truth value of `typed` and the selected wrapper mode
 and stored `maxsize`. -/
 structure LruNewC where
@@ -965,6 +1130,26 @@ structure LruNewC where
   mode : LruMode
   maxsize : Int
   deriving Repr, DecidableEq
+
+/-- The wrapper object `lru_cache_call` receives: the `wrapper` pointer `lru_cache_new` stored
+(:1680), the bounded configuration, the wrapped function and its faults. -/
+structure LruSelfC (K V : Type) where
+  wrapper : WrapperKind
+  cfg : Cfg K V
+  f : K → Nat → Prog K V
+  F : Faults K
+
+/-- The wrapper `lru_cache_new` builds for the function `f`, faults `F` and `None` value `dflt`:
+the `wrapper` it selects for `new.mode`, the bounded configuration whose `maxsize` is the stored
+`new.maxsize` (the same `n` as the mode for bounded, 0 for uncached), and that one function and
+fault set in both the configuration and the wrapper's fields (:1680-1685 store `wrapper`, `func`,
+`maxsize` once each). -/
+def lruSelfOf {K V : Type} (new : LruNewC) (f : K → Nat → Prog K V) (F : Faults K)
+    (dflt : V) : LruSelfC K V :=
+  { wrapper := wrapperKindOf new.mode,
+    cfg := { maxsize := if new.maxsize > 0 then new.maxsize.toNat else 0, f := f, F := F, none := dflt },
+    f := f, F := F }
+
 
 /-- `lru_cache_new` (Modules/_functoolsmodule.c:1620-1692): the parse-time truth test of `typed`
 (`"OOpO"` at :1631) runs first and can raise; then the callable check (:1637-1641); then
@@ -991,6 +1176,51 @@ def lruCacheNewC (typedTest : Py Bool) (funcCallable : Bool) (maxArg : MaxArgC) 
           else .ok ⟨typed, .bounded n, n⟩
       | .other => .error (.typeError "maxsize should be integer or None")
 
+/-- The fields of the wrapper `lru_cache_new` builds (`Modules/_functoolsmodule.c:1678-1690`):
+the selected wrapper pointer and typed/maxsize/cache_info_type, the fresh empty cache dict
+(`emptyC`: self-linked root, hits = misses = 0, empty cache), the wrapped function, the
+shared `kwd_mark` and `lru_list_elem_type`, `dict = NULL` and `weakreflist = NULL`. -/
+structure LruNewObj (K V : Type) where
+  typed : Bool
+  mode : LruMode
+  maxsize : Int
+  wrapper : WrapperKind
+  f : K → Nat → Prog K V
+  F : Faults K
+  dflt : V
+  cacheInfoType : Nat
+  kwdMark : Nat
+  lruListElemType : Nat
+  cache : CLru K V
+  dict : Option (List (String × V))
+  weakreflist : List Nat
+
+/-- `lru_cache_new`'s success path (:1669-1690): after the selection of `lruCacheNewC`, it
+creates a fresh empty cache dict, allocates the wrapper and initialises root self-links,
+wrapper, typed, cache, func, misses = hits = 0, maxsize, kwd_mark, lru_list_elem_type,
+cache_info_type, dict = NULL and weakreflist = NULL. Allocation failures (`PyDict_New`,
+`tp_alloc`) are out of scope. -/
+def lruCacheNewObj {K V : Type} (typedTest : Py Bool) (funcCallable : Bool) (maxArg : MaxArgC)
+    (f : K → Nat → Prog K V) (F : Faults K) (dflt : V)
+    (cacheInfoType kwdMark lruListElemType : Nat) : Py (LruNewObj K V) :=
+  match lruCacheNewC typedTest funcCallable maxArg with
+  | .error e => .error e
+  | .ok new =>
+    .ok { typed := new.typed, mode := new.mode, maxsize := new.maxsize,
+          wrapper := wrapperKindOf new.mode, f := f, F := F, dflt := dflt,
+          cacheInfoType := cacheInfoType, kwdMark := kwdMark,
+          lruListElemType := lruListElemType, cache := emptyC,
+          dict := none, weakreflist := [] }
+
+/-- `_functools__lru_cache_wrapper_cache_info_impl` (Modules/_functoolsmodule.c:1770-1786):
+`maxsize == -1` calls `cache_info_type(hits, misses, None, PyDict_GET_SIZE(cache))` (:1774-1780);
+otherwise it calls `cache_info_type(hits, misses, maxsize, PyDict_GET_SIZE(cache))` (:1781-1785).
+`callInfo` is that `PyObject_CallFunction` (it can raise). -/
+def infoCFull {K V α : Type} (maxsize : Int) (s : CLru K V)
+    (callInfo : Nat → Nat → Option Int → Nat → Py α) : Py α :=
+  if maxsize = -1 then callInfo s.hits s.misses none s.cache.length
+  else callInfo s.hits s.misses (some maxsize) s.cache.length
+
 /-- `lru_cache_new` for every parse result, callable answer and `maxsize` argument: the typed
 truth test's exception wins before anything else (also over a non-callable function); a
 non-callable function raises its exact TypeError; `None` gives the infinite mode with maxsize -1;
@@ -1014,11 +1244,31 @@ def LruCacheNewBody : Prop :=
         (∀ n, v = .ok n → 0 < n → n ≤ ssizeMax →
           lruCacheNewC typedTest funcCallable maxArg = .ok ⟨typed, .bounded n, n⟩)) ∧
       (maxArg = .other →
-        lruCacheNewC typedTest funcCallable maxArg = .error (.typeError "maxsize should be integer or None")))
+        lruCacheNewC typedTest funcCallable maxArg = .error (.typeError "maxsize should be integer or None"))) ∧
+    -- the success path constructs the wrapper with every field initialised (:1678-1690)
+    (∀ (K V : Type) (f : K → Nat → Prog K V) (F : Faults K) (dflt : V)
+       (cacheInfoType kwdMark lruListElemType : Nat) (new : LruNewC) (obj : LruNewObj K V),
+      lruCacheNewC typedTest funcCallable maxArg = .ok new →
+      lruCacheNewObj typedTest funcCallable maxArg f F dflt cacheInfoType kwdMark lruListElemType =
+        .ok obj →
+      obj.typed = new.typed ∧ obj.mode = new.mode ∧ obj.maxsize = new.maxsize ∧
+      obj.wrapper = wrapperKindOf new.mode ∧ obj.f = f ∧ obj.F = F ∧ obj.dflt = dflt ∧
+      obj.cacheInfoType = cacheInfoType ∧ obj.kwdMark = kwdMark ∧
+      obj.lruListElemType = lruListElemType ∧
+      obj.cache = emptyC ∧ obj.cache.links = [] ∧ obj.cache.cache = [] ∧
+      obj.cache.hits = 0 ∧ obj.cache.misses = 0 ∧ obj.dict = none ∧ obj.weakreflist = [] ∧
+      lruSelfOf new f F dflt =
+        { wrapper := obj.wrapper,
+          cfg := { maxsize := if new.maxsize > 0 then new.maxsize.toNat else 0,
+                   f := f, F := F, none := dflt },
+          f := obj.f, F := obj.F } ∧
+      (∀ callInfo : Nat → Nat → Option Int → Nat → Py Nat,
+        infoCFull obj.maxsize obj.cache callInfo =
+          callInfo 0 0 (if obj.maxsize = -1 then none else some obj.maxsize) 0))
 
 theorem lruCacheNewBody_proven : LruCacheNewBody := by
   intro typedTest funcCallable maxArg typed e
-  refine ⟨fun h => by simp [lruCacheNewC, h], fun h hc => ?_, fun h hc => ?_⟩
+  refine ⟨fun h => by simp [lruCacheNewC, h], fun h hc => ?_, fun h hc => ?_, ?_⟩
   · simp [lruCacheNewC, h, hc]
   · refine ⟨fun hn => ?_, fun name v hv => ?_, fun ho => ?_⟩
     · subst hn; simp [lruCacheNewC, h, hc]
@@ -1036,6 +1286,13 @@ theorem lruCacheNewBody_proven : LruCacheNewBody := by
         have hnle : ¬ n ≤ 0 := by omega
         simp [lruCacheNewC, h, hc, hnotout, hnle]
     · subst ho; simp [lruCacheNewC, h, hc]
+  · intro K V f F dflt cacheInfoType kwdMark lruListElemType new obj hnew hobj
+    unfold lruCacheNewObj at hobj
+    rw [hnew] at hobj
+    cases hobj
+    simp [lruSelfOf, infoCFull, emptyC]
+    intro callInfo
+    by_cases hm : new.maxsize = -1 <;> simp [infoCFull, hm]
 
 /-! ### `lru_cache_unlink_list` -/
 
@@ -1098,25 +1355,6 @@ theorem lruUnlinkListBody_proven : LruUnlinkListBody := by
 
 /-! ### `lru_cache_call` -/
 
-/-- Which wrapper `lru_cache_new` stored in `self->wrapper`. -/
-inductive WrapperKind where
-  | uncached
-  | infinite
-  | bounded
-
-def wrapperKindOf : LruMode → WrapperKind
-  | .uncached => .uncached
-  | .infinite => .infinite
-  | .bounded _ => .bounded
-
-/-- The wrapper object `lru_cache_call` receives: the `wrapper` pointer `lru_cache_new` stored
-(:1680), the bounded configuration, the wrapped function and its faults. -/
-structure LruSelfC (K V : Type) where
-  wrapper : WrapperKind
-  cfg : Cfg K V
-  f : K → Nat → Prog K V
-  F : Faults K
-
 /-- `lru_cache_call` (Modules/_functoolsmodule.c:1745-1751): `result = self->wrapper(self, args,
 kwds)`, dispatching on the object's `wrapper` field to the uncached, infinite or bounded wrapper
 called with `self`'s configuration, function and faults, returning its result and the state it
@@ -1133,17 +1371,6 @@ def lruCacheCallC {K V : Type} [DecidableEq K] (self : LruSelfC K V)
   | .uncached =>
     let r := callNone self.f fuel key misses
     (r.1, s, r.2)
-
-/-- The wrapper `lru_cache_new` builds for the function `f`, faults `F` and `None` value `dflt`:
-the `wrapper` it selects for `new.mode`, the bounded configuration whose `maxsize` is the stored
-`new.maxsize` (the same `n` as the mode for bounded, 0 for uncached), and that one function and
-fault set in both the configuration and the wrapper's fields (:1680-1685 store `wrapper`, `func`,
-`maxsize` once each). -/
-def lruSelfOf {K V : Type} (new : LruNewC) (f : K → Nat → Prog K V) (F : Faults K)
-    (dflt : V) : LruSelfC K V :=
-  { wrapper := wrapperKindOf new.mode,
-    cfg := { maxsize := if new.maxsize > 0 then new.maxsize.toNat else 0, f := f, F := F, none := dflt },
-    f := f, F := F }
 
 theorem lruCacheNewC_mode_maxsize {typedTest : Py Bool} {funcCallable : Bool} {maxArg : MaxArgC}
     {new : LruNewC} (h : lruCacheNewC typedTest funcCallable maxArg = .ok new) :
@@ -1255,15 +1482,6 @@ theorem lruCacheCallBody_proven : LruCacheCallBody := by
     simp [lruCacheCallC, lruSelfOf, hm, wrapperKindOf, callNone, runNone]
 
 /-! ### `cache_info` -/
-
-/-- `_functools__lru_cache_wrapper_cache_info_impl` (Modules/_functoolsmodule.c:1770-1786):
-`maxsize == -1` calls `cache_info_type(hits, misses, None, PyDict_GET_SIZE(cache))` (:1774-1780);
-otherwise it calls `cache_info_type(hits, misses, maxsize, PyDict_GET_SIZE(cache))` (:1781-1785).
-`callInfo` is that `PyObject_CallFunction` (it can raise). -/
-def infoCFull {K V α : Type} (maxsize : Int) (s : CLru K V)
-    (callInfo : Nat → Nat → Option Int → Nat → Py α) : Py α :=
-  if maxsize = -1 then callInfo s.hits s.misses none s.cache.length
-  else callInfo s.hits s.misses (some maxsize) s.cache.length
 
 /-- `cache_info` for every wrapper state and constructor: with `maxsize == -1` the constructor
 gets `None` (and the dict size, not the link count); otherwise it gets `some maxsize`; hits,
@@ -1529,17 +1747,25 @@ theorem lruReduceBody_proven : LruReduceBody := by
       some (TypeObj.B.AttributeError, "'functools._lru_cache_wrapper' object has no attribute '__qualname__'")
     rw [show msg = "'functools._lru_cache_wrapper' object has no attribute '__qualname__'" from lruAttrMsg_eq]
 
-/-- `lru_cache_copy` and `lru_cache_deepcopy` (Modules/_functoolsmodule.c:1821-1830):
-`Py_NewRef(self)` returns the very same wrapper object, whatever its mode and cache state; it
-allocates nothing and changes no field. -/
+/-- `lru_cache_copy` and `lru_cache_deepcopy` (`Modules/_functoolsmodule.c:1821-1830`):
+`Py_NewRef(self)` returns the very same wrapper object, whatever its mode and cache state:
+the result has the same identity, mode and state as `self`, the allocation counter `nextId` is
+unchanged (no fresh wrapper is allocated), and a fresh equal wrapper would have identity
+`self.id + 1`, different from the result's. Both functions have the same body and ignore their
+argument (`args` tuple / `memo`). -/
 def LruCopyBody : Prop :=
-  ∀ (K V : Type) (mode : LruMode) (s : CLru K V),
-    lruCopy (mode, s) = (mode, s) ∧
-    lruCopy (lruCopy (mode, s)) = (mode, s) ∧
-    (lruCopy (mode, s)).1 = mode ∧ (lruCopy (mode, s)).2 = s
+  ∀ (K V : Type) (nextId : Nat) (self : LruRef K V),
+    self.id < nextId →
+    let (out, nextId') := lruCopy nextId self
+    let (deep, nextId'') := lruDeepcopy nextId self
+    out = self ∧ deep = self ∧
+    out.id = self.id ∧ out.mode = self.mode ∧ out.state = self.state ∧
+    nextId' = nextId ∧ nextId'' = nextId ∧
+    out.id < nextId' ∧
+    (⟨self.id + 1, self.mode, self.state⟩ : LruRef K V).id ≠ out.id
 
 theorem lruCopyBody_proven : LruCopyBody := by
-  intro K V mode s
-  simp [lruCopy]
+  intro K V nextId self h
+  simp [lruCopy, lruDeepcopy, h]
 
 end PyLean.CoreLibs.Functools

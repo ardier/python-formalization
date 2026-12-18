@@ -348,9 +348,24 @@ def infoC {K V : Type} (maxsize : Nat) (s : CLru K V) : CacheInfo :=
 def infoPy {K V : Type} (maxsize : Nat) (s : PyLru K V) : CacheInfo :=
   ⟨s.hits, s.misses, some maxsize, s.cache.length⟩
 
-/-- `lru_cache_copy` and `lru_cache_deepcopy`, Modules/_functoolsmodule.c:1821-1830: the wrapper is its own
-copy. -/
-def lruCopy {α : Type} (self : α) : α := self
+/-- A wrapper object by identity: its address `id`, mode and cache state. A fresh wrapper
+would take a new identity (`id < nextId` is the allocation invariant). -/
+structure LruRef (K V : Type) where
+  id : Nat
+  mode : LruMode
+  state : CLru K V
+  deriving Repr, DecidableEq
+
+/-- `lru_cache_copy` (Modules/_functoolsmodule.c:1821-1824): `return Py_NewRef(self)` returns
+the very same wrapper object (same identity, mode and state) and allocates nothing
+(`nextId` unchanged); the METH_VARARGS tuple is unused. -/
+def lruCopy {K V : Type} (nextId : Nat) (self : LruRef K V) : LruRef K V × Nat :=
+  (self, nextId)
+
+/-- `lru_cache_deepcopy` (Modules/_functoolsmodule.c:1827-1830): the same body `return
+Py_NewRef(self)`; the memo argument is unused and the same object comes back. -/
+def lruDeepcopy {K V : Type} (nextId : Nat) (self : LruRef K V) : LruRef K V × Nat :=
+  (self, nextId)
 
 /-- `lru_cache_reduce`, Modules/_functoolsmodule.c:1815-1818: pickled by qualified name. -/
 def lruReduce (qualname : String) : String := qualname
