@@ -56,7 +56,7 @@ Python/bltinmodule.c	2674	2678	builtin_repr	builtin_repr(PyObject *module, PyObj
 Python/bltinmodule.c	2695	2712	builtin_round_impl	builtin_round_impl(PyObject *module, PyObject *number, PyObject *ndigits) /*[clinic end generated code: output=ff0d9dd176c02ede input=bdcb7c67bf4a4320]*/	modelled	bltin-round-impl-value	
 Python/bltinmodule.c	2745	2773	builtin_sorted	builtin_sorted(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)	todo		
 Python/bltinmodule.c	2778	2810	builtin_vars	builtin_vars(PyObject *self, PyObject *args)	todo		
-Python/bltinmodule.c	2832	2835	cs_from_double	cs_from_double(double x)	todo		
+Python/bltinmodule.c	2832	2835	cs_from_double	cs_from_double(double x)	modelled	bltin-cs-from-double-value	
 Python/bltinmodule.c	2838	2848	cs_add	cs_add(CompensatedSum total, double x)	modelled	bltin-cs-add-value	
 Python/bltinmodule.c	2851	2860	cs_to_double	cs_to_double(CompensatedSum total)	modelled	bltin-cs-to-double-value	
 Python/bltinmodule.c	2878	3111	builtin_sum_impl	builtin_sum_impl(PyObject *module, PyObject *iterable, PyObject *start) /*[clinic end generated code: output=df758cec7d1d302f input=d464d57815196b73]*/	todo		
