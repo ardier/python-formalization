@@ -11,7 +11,7 @@ Python/bltinmodule.c	507	511	builtin_bin	builtin_bin(PyObject *module, PyObject 
 Python/bltinmodule.c	527	531	builtin_callable	builtin_callable(PyObject *module, PyObject *obj) /*[clinic end generated code: output=2b095d59d934cb7e input=1423bab99cc41f58]*/	modelled	bltin-callable-value	
 Python/bltinmodule.c	534	549	builtin_breakpoint	builtin_breakpoint(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *keywords)	todo		changed-in-3.15:
 Python/bltinmodule.c	569	598	filter_new	filter_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	bltin-filter-new-value	
-Python/bltinmodule.c	601	630	filter_vectorcall	filter_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		
+Python/bltinmodule.c	601	630	filter_vectorcall	filter_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	bltin-filter-vectorcall-value	
 Python/bltinmodule.c	633	640	filter_dealloc	filter_dealloc(PyObject *self)	excluded		no-behaviour: deallocation (PyObject_GC_UnTrack, Py_XDECREF of the members, tp_free), drops references and frees memory; no return value
 Python/bltinmodule.c	643	649	filter_traverse	filter_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (Py_VISIT of object members); only tp_traverse for the cycle collector, no Python-visible result of its own
 Python/bltinmodule.c	652	685	filter_next	filter_next(PyObject *self)	todo		
