@@ -1,6 +1,6 @@
 # Objects/dictobject.c: round 4 (TM-0666)
 
-Branch `tharkun/contrib-dictobject` from upstream main `aeb5f5a2` (head to be filled by commit).
+Branch `tharkun/contrib-dictobject` from upstream main `aeb5f5a2` (head `c056c33c`).
 Settles the 1 todo row of `Objects/dictobject.c`: `store_instance_attr_lock_held` (:7394-7489).
 
 ## Row settled
