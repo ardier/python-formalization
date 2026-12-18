@@ -130,3 +130,17 @@ None: all 12 rows are modelled (7) or excluded (5). The clinic wrapper functions
 are not separate rows in `coverage/methods/Modules___bisectmodule.c.tsv`; their conversions
 are mirrored in `convLo`/`convHi` and proved in `BisectBounds`. No review files were written
 (the manager runs the independent review).
+
+## Round 6 (2026-12-18): `KeyIs` at the search world + keyed non-vacuity
+
+- `KeyIs` now takes the search world `w0` and the predicate `P` of values the key is
+  applied to (`KeyDomain get n` for searches, `v = x ∨ KeyDomain get n v` for insort), so
+  the keyed branch is not vacuous: it only assumes the key call succeeds at `w0` on the
+  list elements (and `x`).
+- `stdCmpWorld` now also carries the int `nb_absolute` slot (`long_abs`) and a
+  `builtin_function_or_method` cell holding `abs`; `KeyedNonvacuous` / `keyed_nonvacuous`
+  prove `abs` on the standard ints `-1, 0, 1` computes `abs` without changing the world.
+- Entry `bisect-key-nonvacuous` added; partition/insort entry statements name `KeyIsOn`.
+- `lake build` 4734 jobs; Audit `6094 properties: 5285 proven, 711 refuted, 98 open, 0
+  failing`; `check_coverage.py` rc 0; `bisect_diff.py --cases 50000 --seed 1` 50000/50000
+  agree on 3.15.2.

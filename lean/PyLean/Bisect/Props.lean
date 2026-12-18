@@ -50,11 +50,20 @@ structure StrictWeakOn (S : Val → Prop) (lt : Val → Val → Bool) : Prop whe
   trans : ∀ a b c, S a → S b → S c → lt a b = true → lt b c = true → lt a c = true
   negTrans : ∀ a b c, S a → S b → S c → lt a b = false → lt b c = false → lt a c = false
 
+/-- The values a key is applied to in a search: the list elements `get m` (`0 ≤ m < n`). -/
+def KeyDomain (get : Int → Val) (n : Int) : Val → Prop :=
+  fun v => ∃ m : Int, 0 ≤ m ∧ m < n ∧ v = get m
+
 /-- The key function `key`, as the C code receives it (`Py_None` means no key), computes
-`k` without side effects. -/
-def KeyIs (rt : Rt) (key : Val) (k : Val → Val) : Prop :=
+`k` without side effects at the search world `w0` on the values `P` it is applied to
+(the list elements probed by the search; plus `x` for insort). -/
+def KeyIsOn (w0 : World) (rt : Rt) (P : Val → Prop) (key : Val) (k : Val → Val) : Prop :=
   (key.is .none = true → ∀ x, k x = x) ∧
-  (key.is .none = false → ∀ x w, rt.call key [x] [] w = .ok (k x) w)
+  (key.is .none = false → ∀ x, P x → rt.call key [x] [] w0 = .ok (k x) w0)
+
+theorem keyIsOn_mono {w0 : World} {rt : Rt} {P Q : Val → Prop} {key : Val} {k : Val → Val}
+    (hk : KeyIsOn w0 rt P key k) (hPQ : ∀ v, Q v → P v) : KeyIsOn w0 rt Q key k :=
+  ⟨hk.1, fun hf v hv => hk.2 hf v (hPQ v hv)⟩
 
 /-- The comparison assumption of the bisect partition, stated at the world `w0` where the
 search runs and only for the values in `S` (never for values outside the list, such as a
@@ -78,12 +87,21 @@ keys of all probed elements `get m` (`0 ≤ m < n`). -/
 def ProbeSet (item : Val) (k : Val → Val) (get : Int → Val) (n : Int) : Val → Prop :=
   fun v => v = item ∨ ∃ m : Int, 0 ≤ m ∧ m < n ∧ v = k (get m)
 
-/-- A standard comparison world with the real `int` and `float` `tp_richcompare` slots
-(`long_richcompare` and `float_richcompare`). -/
-def stdCmpIntTD : TypeData := { name := "int", slots := [(.tp_richcompare, .c .int)] }
+/-- A standard comparison world with the real `int` `tp_richcompare`/`nb_absolute` slots
+(`long_richcompare`, `long_abs`), the real `float` `tp_richcompare` slot
+(`float_richcompare`), and a `builtin_function_or_method` cell (15) holding `abs`. -/
+def stdCmpIntTD : TypeData :=
+  { name := "int", asNumber := true,
+    slots := [(.tp_richcompare, .c .int), (.nb_absolute, .c .int)] }
 def stdCmpFloatTD : TypeData := { name := "float", slots := [(.tp_richcompare, .c .float)] }
+def stdCmpBuiltinTD : TypeData :=
+  { name := "builtin_function_or_method", slots := [(.tp_call, .c .builtinFn)] }
 def stdCmpWorld : World :=
-  { heap := [default, default, .ty B.type stdCmpIntTD, default, .ty B.type stdCmpFloatTD].toArray }
+  { heap := #[default, default, .ty B.type stdCmpIntTD, default,
+      .ty B.type stdCmpFloatTD, default, default, default, default,
+      default, default, default, default, default,
+      .ty B.type stdCmpBuiltinTD,
+      .val { cls := B.builtinFn, body := .builtin .abs none }] }
 def stdCmpRt : Rt := rtOf (fun _ _ _ _ => raise .fuel) 1
 
 /-- Standard values without NaN: ints `0, 1, 2` and floats `0.0, 1.0, 2.0`. -/
@@ -233,6 +251,85 @@ theorem honestLtAt_nonvacuous : HonestLtAtNonvacuous := by
         rcases hc with rfl | rfl | rfl <;> decide +kernel
   exact ⟨⟨hIntHon, hIntSW⟩, ⟨hFloatHon, hFloatSW⟩⟩
 
+/-- The key `abs` (heap cell 15 of `stdCmpWorld`) on the standard ints `-1, 0, 1`:
+`abs(-1) = 1`, `abs(0) = 0`, `abs(1) = 1`, leaving the world unchanged. -/
+def stdAbsVal : Val := .obj 15
+def stdAbsGet (m : Int) : Val := .int (m - 1)
+def stdAbsK : Val → Val
+  | .int i => .int (i.natAbs : Int)
+  | v => v
+
+@[simp] theorem stdCmpWorld_get_2 : stdCmpWorld.get 2 = .ty B.type stdCmpIntTD := rfl
+@[simp] theorem stdCmpWorld_get_4 : stdCmpWorld.get 4 = .ty B.type stdCmpFloatTD := rfl
+@[simp] theorem stdCmpWorld_get_14 : stdCmpWorld.get 14 = .ty B.type stdCmpBuiltinTD := rfl
+@[simp] theorem stdCmpWorld_get_15 :
+    stdCmpWorld.get 15 = .val { cls := B.builtinFn, body := .builtin .abs none } := rfl
+@[simp] theorem stdCmpWorld_builtin_slot :
+    slotOf stdCmpWorld B.builtinFn .tp_call = some (.c .builtinFn) := rfl
+@[simp] theorem stdCmpWorld_builtin_payload :
+    payloadOf stdCmpWorld (.obj 15) = some (.builtin .abs none) := rfl
+@[simp] theorem stdCmpWorld_int_abs_slot (i : Int) :
+    slotIn stdCmpWorld (.int i) .nb_absolute = some (.c .int) := rfl
+
+theorem checkBuiltinArgs_abs (i : Int) (w : World) :
+    checkBuiltinArgs .abs none [.int i] [] none w = .ok () w := by
+  simp [checkBuiltinArgs, builtinConv]
+
+theorem callBuiltin_abs_stdCmpWorld (i : Int) :
+    callBuiltin (rtOf (fun _ _ _ _ => raise .fuel) 0) .abs none [.int i] [] none stdCmpWorld =
+      .ok (.int ((i.natAbs : Nat) : Int)) stdCmpWorld := by
+  unfold callBuiltin
+  rw [M.bind_app, checkBuiltinArgs_abs]
+  dsimp only
+  rw [M.bind_app, getW_app]
+  dsimp only
+  unfold pyNumberAbsolute unaryFunc
+  rw [M.bind_app, getW_app]
+  dsimp only
+  rw [stdCmpWorld_int_abs_slot]
+  dsimp only
+  unfold callUnaryNb
+  rw [M.bind_app, getW_app]
+  dsimp only
+  rw [M.pure_app]
+  simp [intOf]
+
+theorem callAbs_stdCmpWorld (i : Int) (hi : i = -1 ∨ i = 0 ∨ i = 1) :
+    stdCmpRt.call stdAbsVal [.int i] [] stdCmpWorld = .ok (stdAbsK (.int i)) stdCmpWorld := by
+  rcases hi with rfl | rfl | rfl
+  all_goals
+    unfold stdCmpRt rtOf pyCall stdAbsVal
+    simp only [M.bind_app, getW_app, typeOf, stdCmpWorld_get_15,
+      stdCmpWorld_builtin_slot,
+      show ((15:Nat) == B.super) = false from rfl,
+      show ((15:Nat) == B.type) = false from rfl,
+      Bool.false_eq_true, Bool.false_and, if_false]
+    unfold callTpCall
+    simp only [M.bind_app, getW_app, stdCmpWorld_builtin_payload]
+    rw [callBuiltin_abs_stdCmpWorld]
+    simp [stdAbsK]
+
+/-- Non-vacuity of the keyed branch in the standard world: `abs` as the key on the
+standard ints `-1, 0, 1` (the list elements and `x`) computes `stdAbsK` and leaves the
+world unchanged. -/
+def KeyedNonvacuous : Prop :=
+  KeyIsOn stdCmpWorld stdCmpRt
+    (fun v => v = .int (-1) ∨ KeyDomain stdAbsGet 3 v)
+    stdAbsVal stdAbsK
+
+theorem keyed_nonvacuous : KeyedNonvacuous := by
+  constructor
+  · intro h
+    simp [stdAbsVal, Val.is] at h
+  · intro hf x hx
+    rcases hx with rfl | ⟨m, hm0, hm1, rfl⟩
+    · exact callAbs_stdCmpWorld (-1) (Or.inl rfl)
+    · have hm : m = 0 ∨ m = 1 ∨ m = 2 := by omega
+      rcases hm with rfl | rfl | rfl
+      · simpa [stdAbsGet] using callAbs_stdCmpWorld (-1) (Or.inl rfl)
+      · simpa [stdAbsGet] using callAbs_stdCmpWorld 0 (Or.inr (Or.inl rfl))
+      · simpa [stdAbsGet] using callAbs_stdCmpWorld 1 (Or.inr (Or.inr rfl))
+
 /-- `sq_item(list, m)` succeeds and returns `get m` for `0 ≤ m < n`, without changing
 the world. -/
 def SeqProbe (rt : Rt) (list : Val) (sqItem : SlotFn) (get : Int → Val) (n : Int)
@@ -253,9 +350,9 @@ def LeftGo (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (it
     Bool :=
   lt (k (get m)) item
 
-theorem keyCall_honest (rt : Rt) (key : Val) (k : Val → Val) (hk : KeyIs rt key k)
-    (v : Val) (w : World) :
-    (if key.is .none then pure v else pyCallOneArg rt key v) w = .ok (k v) w := by
+theorem keyCall_honest (rt : Rt) (w0 : World) (P : Val → Prop) (key : Val) (k : Val → Val)
+    (hk : KeyIsOn w0 rt P key k) (v : Val) (hv : P v) :
+    (if key.is .none then pure v else pyCallOneArg rt key v) w0 = .ok (k v) w0 := by
   by_cases hn : key.is .none = true
   · rw [if_pos hn]
     rw [hk.1 hn v]
@@ -263,7 +360,7 @@ theorem keyCall_honest (rt : Rt) (key : Val) (k : Val → Val) (hk : KeyIs rt ke
   · have hf : key.is .none = false := Bool.eq_false_iff.mpr hn
     rw [if_neg hn]
     simp only [pyCallOneArg]
-    exact hk.2 hf v w
+    exact hk.2 hf v hv
 
 /-- The comparison step of `internal_bisect_right` under `HonestLtOn`: returns
 `(!lt item litem, compare')` with `compare'` either the old slot or `none` (after
@@ -536,10 +633,10 @@ theorem bisectMid_width_right {lo hi : Int} (h0 : 0 ≤ lo) (h1 : lo < hi) (h2 :
     omega
   exact Int.ofNat_le.mp hineq
 
-theorem key_ite_bind_honest (rt : Rt) (key : Val) (k : Val → Val) (hk : KeyIs rt key k)
-    (v : Val) (w : World) {β : Type} {rest : Val → M β} :
-    (if key.is .none then (pure v >>= rest) else (pyCallOneArg rt key v >>= rest)) w =
-      rest (k v) w := by
+theorem key_ite_bind_honest (rt : Rt) (w0 : World) (P : Val → Prop) (key : Val) (k : Val → Val)
+    (hk : KeyIsOn w0 rt P key k) (v : Val) (hv : P v) {β : Type} {rest : Val → M β} :
+    (if key.is .none then (pure v >>= rest) else (pyCallOneArg rt key v >>= rest)) w0 =
+      rest (k v) w0 := by
   by_cases hn : key.is .none = true
   · rw [if_pos hn]
     rw [M.bind_app, M.pure_app]
@@ -548,14 +645,15 @@ theorem key_ite_bind_honest (rt : Rt) (key : Val) (k : Val → Val) (hk : KeyIs 
     rw [if_neg hn]
     rw [M.bind_app]
     simp only [pyCallOneArg]
-    rw [hk.2 hf v w]
+    rw [hk.2 hf v hv]
 
 /-! ## Loop partition -/
 
 theorem bisectRightLoop_partition
     (rt : Rt) (sqItem : SlotFn) (tp : Addr) (list item key : Val)
     (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (n : Int) (w0 : World)
-    (S : Val → Prop) (hhon : HonestLtOn w0 rt S lt) (hkey : KeyIs rt key k)
+    (S : Val → Prop) (P : Val → Prop) (hhon : HonestLtOn w0 rt S lt)
+    (hkey : KeyIsOn w0 rt P key k) (hPget : ∀ m, 0 ≤ m → m < n → P (get m))
     (hsw : StrictWeakOn S lt) (hSitem : S item)
     (hSget : ∀ m, 0 ≤ m → m < n → S (k (get m)))
     (hprobe : SeqProbe rt list sqItem get n w0) (hord : SortedBy lt k get n)
@@ -600,7 +698,8 @@ theorem bisectRightLoop_partition
       have hprobe_mid := hprobe (bisectMid lo hi) hmid_nonneg hmid_n
       rw [hprobe_mid]
       dsimp only
-      rw [key_ite_bind_honest rt key k hkey (get (bisectMid lo hi)) w0]
+      rw [key_ite_bind_honest rt w0 P key k hkey (get (bisectMid lo hi))
+        (hPget (bisectMid lo hi) hmid_nonneg hmid_n)]
       rw [M.bind_app]
       obtain ⟨compare', hcmp', hcmp_mid⟩ := compareRight_honest rt lt w0 S item
         (k (get (bisectMid lo hi))) hhon hSitem
@@ -668,7 +767,8 @@ theorem bisectRightLoop_partition
 theorem bisectLeftLoop_partition
     (rt : Rt) (sqItem : SlotFn) (tp : Addr) (list item key : Val)
     (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val) (n : Int) (w0 : World)
-    (S : Val → Prop) (hhon : HonestLtOn w0 rt S lt) (hkey : KeyIs rt key k)
+    (S : Val → Prop) (P : Val → Prop) (hhon : HonestLtOn w0 rt S lt)
+    (hkey : KeyIsOn w0 rt P key k) (hPget : ∀ m, 0 ≤ m → m < n → P (get m))
     (hsw : StrictWeakOn S lt) (hSitem : S item)
     (hSget : ∀ m, 0 ≤ m → m < n → S (k (get m)))
     (hprobe : SeqProbe rt list sqItem get n w0) (hord : SortedBy lt k get n)
@@ -713,7 +813,8 @@ theorem bisectLeftLoop_partition
       have hprobe_mid := hprobe (bisectMid lo hi) hmid_nonneg hmid_n
       rw [hprobe_mid]
       dsimp only
-      rw [key_ite_bind_honest rt key k hkey (get (bisectMid lo hi)) w0]
+      rw [key_ite_bind_honest rt w0 P key k hkey (get (bisectMid lo hi))
+        (hPget (bisectMid lo hi) hmid_nonneg hmid_n)]
       rw [M.bind_app]
       obtain ⟨compare', hcmp', hcmp_mid⟩ := compareLeft_honest rt lt w0 S item
         (k (get (bisectMid lo hi))) hhon hSitem
@@ -869,7 +970,7 @@ def BisectRightPartition : Prop :=
     (lo hi n : Int) (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val)
     (sqItem : SlotFn) (w : World),
     (∀ loc w', enterRec loc w' = .ok () w') →
-    HonestLtOn w rt (ProbeSet item k get n) lt → KeyIs rt key k →
+    HonestLtOn w rt (ProbeSet item k get n) lt → KeyIsOn w rt (KeyDomain get n) key k →
     StrictWeakOn (ProbeSet item k get n) lt → SortedBy lt k get n →
     (hi = -1 → pySequenceSize rt list w = .ok n w) →
     getSqItem list w = .ok sqItem w →
@@ -888,7 +989,8 @@ theorem bisectRightPartition_proven : BisectRightPartition := by
   have hhiEff : (if hi = -1 then n else hi) ≤ ssizeMax := Int.le_trans hhi hn
   have hfuel := width_lt_fuel h0 hle hhiEff
   have hloop := bisectRightLoop_partition rt sqItem (typeOf w item) list item key lt k get n w
-    (ProbeSet item k get n) hhon hkey hsw (Or.inl rfl)
+    (ProbeSet item k get n) (KeyDomain get n) hhon hkey
+    (fun m hm0 hm1 => ⟨m, hm0, hm1, rfl⟩) hsw (Or.inl rfl)
     (fun m hm0 hm1 => Or.inr ⟨m, hm0, hm1, rfl⟩) hprobe hord rfl bisectFuel lo
     (if hi = -1 then n else hi)
     (slotOf w (typeOf w item) .tp_richcompare) (Or.inl rfl) h0 hle hhiEff hn hfuel
@@ -914,7 +1016,7 @@ def BisectLeftPartition : Prop :=
     (lo hi n : Int) (lt : Val → Val → Bool) (k : Val → Val) (get : Int → Val)
     (sqItem : SlotFn) (w : World),
     (∀ loc w', enterRec loc w' = .ok () w') →
-    HonestLtOn w rt (ProbeSet item k get n) lt → KeyIs rt key k →
+    HonestLtOn w rt (ProbeSet item k get n) lt → KeyIsOn w rt (KeyDomain get n) key k →
     StrictWeakOn (ProbeSet item k get n) lt → SortedBy lt k get n →
     (hi = -1 → pySequenceSize rt list w = .ok n w) →
     getSqItem list w = .ok sqItem w →
@@ -933,7 +1035,8 @@ theorem bisectLeftPartition_proven : BisectLeftPartition := by
   have hhiEff : (if hi = -1 then n else hi) ≤ ssizeMax := Int.le_trans hhi hn
   have hfuel := width_lt_fuel h0 hle hhiEff
   have hloop := bisectLeftLoop_partition rt sqItem (typeOf w item) list item key lt k get n w
-    (ProbeSet item k get n) hhon hkey hsw (Or.inl rfl)
+    (ProbeSet item k get n) (KeyDomain get n) hhon hkey
+    (fun m hm0 hm1 => ⟨m, hm0, hm1, rfl⟩) hsw (Or.inl rfl)
     (fun m hm0 hm1 => Or.inr ⟨m, hm0, hm1, rfl⟩) hprobe hord rfl bisectFuel lo
     (if hi = -1 then n else hi)
     (slotOf w (typeOf w item) .tp_richcompare) (Or.inl rfl) h0 hle hhiEff hn hfuel
@@ -1417,7 +1520,7 @@ def InsortRightList : Prop :=
     (lt : Val → Val → Bool) (k : Val → Val),
     (∀ loc w', enterRec loc w' = .ok () w') →
     HonestLtOn w rt (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
-    KeyIs rt key k →
+    KeyIsOn w rt (fun v => v = x ∨ KeyDomain (fun m : Int => xs.getD m.toNat .none) xs.length v) key k →
     StrictWeakOn (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
     ExactList w a xs → (xs.length : Int) ≤ ssizeMax →
     ListSortedBy lt k xs →
@@ -1437,6 +1540,8 @@ theorem insortRightList_proven : InsortRightList := by
     ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
   let get : Int → Val := fun m => xs.getD m.toNat .none
   let S : Val → Prop := ProbeSet (k x) k get xs.length
+  have hkeyGet : KeyIsOn w rt (KeyDomain get xs.length) key k :=
+    keyIsOn_mono hkey (fun v hv => Or.inr hv)
   have hSgetNat : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)) := by
     intro j hj
     exact Or.inr ⟨(j : Int), by omega, by omega, rfl⟩
@@ -1446,7 +1551,7 @@ theorem insortRightList_proven : InsortRightList := by
     intro m hm0 hm1
     exact callSqItem_exactList rt hex' m hm0 hm1
   have hpart := bisectRightPartition_proven rt enterRec (.obj addr) (k x) key 0 (-1) xs.length
-    lt k get (.c .list) w hrec hhon hkey hsw hord
+    lt k get (.c .list) w hrec hhon hkeyGet hsw hord
     (fun _ => pySequenceSize_exactList rt hex') (getSqItem_exactList hex') hprobe
     (by omega) (by simp) (by simp) hlen
   obtain ⟨ip, hip, hip0, hip1, hleft, hright⟩ := hpart
@@ -1476,7 +1581,7 @@ theorem insortRightList_proven : InsortRightList := by
       rw [M.bind_app]
       have hf : key.is .none = false := Bool.eq_false_iff.mpr hnone
       have hkeycall : pyCallOneArg rt key x w = .ok (k x) w := by
-        simpa [pyCallOneArg] using hkey.2 hf x w
+        simpa [pyCallOneArg] using hkey.2 hf x (Or.inl rfl)
       rw [hkeycall]
       dsimp only
       rw [M.bind_app, hsearch]
@@ -1531,7 +1636,7 @@ def InsortLeftList : Prop :=
     (lt : Val → Val → Bool) (k : Val → Val),
     (∀ loc w', enterRec loc w' = .ok () w') →
     HonestLtOn w rt (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
-    KeyIs rt key k →
+    KeyIsOn w rt (fun v => v = x ∨ KeyDomain (fun m : Int => xs.getD m.toNat .none) xs.length v) key k →
     StrictWeakOn (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
     ExactList w a xs → (xs.length : Int) ≤ ssizeMax →
     ListSortedBy lt k xs →
@@ -1551,6 +1656,8 @@ theorem insortLeftList_proven : InsortLeftList := by
     ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
   let get : Int → Val := fun m => xs.getD m.toNat .none
   let S : Val → Prop := ProbeSet (k x) k get xs.length
+  have hkeyGet : KeyIsOn w rt (KeyDomain get xs.length) key k :=
+    keyIsOn_mono hkey (fun v hv => Or.inr hv)
   have hSgetNat : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)) := by
     intro j hj
     exact Or.inr ⟨(j : Int), by omega, by omega, rfl⟩
@@ -1560,7 +1667,7 @@ theorem insortLeftList_proven : InsortLeftList := by
     intro m hm0 hm1
     exact callSqItem_exactList rt hex' m hm0 hm1
   have hpart := bisectLeftPartition_proven rt enterRec (.obj addr) (k x) key 0 (-1) xs.length
-    lt k get (.c .list) w hrec hhon hkey hsw hord
+    lt k get (.c .list) w hrec hhon hkeyGet hsw hord
     (fun _ => pySequenceSize_exactList rt hex') (getSqItem_exactList hex') hprobe
     (by omega) (by simp) (by simp) hlen
   obtain ⟨ip, hip, hip0, hip1, hleft, hright⟩ := hpart
@@ -1590,7 +1697,7 @@ theorem insortLeftList_proven : InsortLeftList := by
       rw [M.bind_app]
       have hf : key.is .none = false := Bool.eq_false_iff.mpr hnone
       have hkeycall : pyCallOneArg rt key x w = .ok (k x) w := by
-        simpa [pyCallOneArg] using hkey.2 hf x w
+        simpa [pyCallOneArg] using hkey.2 hf x (Or.inl rfl)
       rw [hkeycall]
       dsimp only
       rw [M.bind_app, hsearch]
@@ -1646,7 +1753,7 @@ def InsortRightBounds : Prop :=
     (lt : Val → Val → Bool) (k : Val → Val) (lo hi : Int),
     (∀ loc w', enterRec loc w' = .ok () w') →
     HonestLtOn w rt (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
-    KeyIs rt key k →
+    KeyIsOn w rt (fun v => v = x ∨ KeyDomain (fun m : Int => xs.getD m.toNat .none) xs.length v) key k →
     StrictWeakOn (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
     ExactList w a xs → 0 ≤ lo → lo ≤ hi → hi ≤ xs.length →
     (xs.length : Int) ≤ ssizeMax → ListSortedBy lt k xs →
@@ -1667,6 +1774,8 @@ theorem insortRightBounds_proven : InsortRightBounds := by
     ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
   let get : Int → Val := fun m => xs.getD m.toNat .none
   let S : Val → Prop := ProbeSet (k x) k get xs.length
+  have hkeyGet : KeyIsOn w rt (KeyDomain get xs.length) key k :=
+    keyIsOn_mono hkey (fun v hv => Or.inr hv)
   have hSgetNat : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)) := by
     intro j hj
     exact Or.inr ⟨(j : Int), by omega, by omega, rfl⟩
@@ -1678,7 +1787,7 @@ theorem insortRightBounds_proven : InsortRightBounds := by
   have hhiEff : (if hi = -1 then (xs.length : Int) else hi) = hi := by
     rw [if_neg (by omega)]
   have hpart := bisectRightPartition_proven rt enterRec (.obj addr) (k x) key lo hi xs.length
-    lt k get (.c .list) w hrec hhon hkey hsw hord
+    lt k get (.c .list) w hrec hhon hkeyGet hsw hord
     (fun _ => pySequenceSize_exactList rt hex') (getSqItem_exactList hex') hprobe
     hlo (by simpa [hhiEff] using hle) (by simpa [hhiEff] using hhi) hlen
   obtain ⟨ip, hip, hip0, hip1, hleft, hright⟩ := hpart
@@ -1706,7 +1815,7 @@ theorem insortRightBounds_proven : InsortRightBounds := by
       rw [M.bind_app]
       have hf : key.is .none = false := Bool.eq_false_iff.mpr hnone
       have hkeycall : pyCallOneArg rt key x w = .ok (k x) w := by
-        simpa [pyCallOneArg] using hkey.2 hf x w
+        simpa [pyCallOneArg] using hkey.2 hf x (Or.inl rfl)
       rw [hkeycall]; dsimp only
       rw [M.bind_app, hsearch]; dsimp only
       rw [M.bind_app, getW_app]; dsimp only
@@ -1741,7 +1850,7 @@ def InsortLeftBounds : Prop :=
     (lt : Val → Val → Bool) (k : Val → Val) (lo hi : Int),
     (∀ loc w', enterRec loc w' = .ok () w') →
     HonestLtOn w rt (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
-    KeyIs rt key k →
+    KeyIsOn w rt (fun v => v = x ∨ KeyDomain (fun m : Int => xs.getD m.toNat .none) xs.length v) key k →
     StrictWeakOn (ProbeSet (k x) k (fun m : Int => xs.getD m.toNat .none) xs.length) lt →
     ExactList w a xs → 0 ≤ lo → lo ≤ hi → hi ≤ xs.length →
     (xs.length : Int) ≤ ssizeMax → ListSortedBy lt k xs →
@@ -1762,6 +1871,8 @@ theorem insortLeftBounds_proven : InsortLeftBounds := by
     ⟨addr, o, rfl, hsize, hget, hcls, hbody, hsq, hsqLen⟩
   let get : Int → Val := fun m => xs.getD m.toNat .none
   let S : Val → Prop := ProbeSet (k x) k get xs.length
+  have hkeyGet : KeyIsOn w rt (KeyDomain get xs.length) key k :=
+    keyIsOn_mono hkey (fun v hv => Or.inr hv)
   have hSgetNat : ∀ j : Nat, j < xs.length → S (k (xs.getD j .none)) := by
     intro j hj
     exact Or.inr ⟨(j : Int), by omega, by omega, rfl⟩
@@ -1773,7 +1884,7 @@ theorem insortLeftBounds_proven : InsortLeftBounds := by
   have hhiEff : (if hi = -1 then (xs.length : Int) else hi) = hi := by
     rw [if_neg (by omega)]
   have hpart := bisectLeftPartition_proven rt enterRec (.obj addr) (k x) key lo hi xs.length
-    lt k get (.c .list) w hrec hhon hkey hsw hord
+    lt k get (.c .list) w hrec hhon hkeyGet hsw hord
     (fun _ => pySequenceSize_exactList rt hex') (getSqItem_exactList hex') hprobe
     hlo (by simpa [hhiEff] using hle) (by simpa [hhiEff] using hhi) hlen
   obtain ⟨ip, hip, hip0, hip1, hleft, hright⟩ := hpart
@@ -1801,7 +1912,7 @@ theorem insortLeftBounds_proven : InsortLeftBounds := by
       rw [M.bind_app]
       have hf : key.is .none = false := Bool.eq_false_iff.mpr hnone
       have hkeycall : pyCallOneArg rt key x w = .ok (k x) w := by
-        simpa [pyCallOneArg] using hkey.2 hf x w
+        simpa [pyCallOneArg] using hkey.2 hf x (Or.inl rfl)
       rw [hkeycall]; dsimp only
       rw [M.bind_app, hsearch]; dsimp only
       rw [M.bind_app, getW_app]; dsimp only
