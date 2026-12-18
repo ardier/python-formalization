@@ -140,6 +140,32 @@ def computeRangeItem (r : Range) (arg : Int) : Py Int :=
   if i < 0 ∨ i ≥ r.length then .error (.indexError "range object index out of range")
   else .ok (computeItem r i)
 
+/-- `PyLong_FromSsize_t(i)`, Objects/longobject.c:433-453: the exact int `i` for a
+`Py_ssize_t` `i` (allocation failure, the only `NULL`, is out of scope). -/
+def pyLongFromSsize (i : Int) : Int := i
+
+/-- `range_item`, rangeobject.c:405-416: `PyLong_FromSsize_t(i)`, then
+`compute_range_item(r, arg)`. `i` is the C `Py_ssize_t` argument of `sq_item`. -/
+def rangeItem (r : Range) (i : Int) : Py Int :=
+  let arg := pyLongFromSsize i
+  computeRangeItem r arg
+
+/-- `_MAX_STR_DIGITS_ERROR_FMT_TO_STR`, Objects/longobject.c:33, at the default limit
+`sys.flags.int_max_str_digits` (4300). -/
+def intStrLimitError : PyExc :=
+  .valueError "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+
+/-- Does `repr`/`str` of this exact int exceed the default 4300-digit limit?
+`long_to_decimal_string_internal`, Objects/longobject.c:2125-2134, :2207-2216: the digit
+count without the sign is compared with the limit. -/
+def intStrTooLong (n : Int) : Bool :=
+  decide ((Nat.toDigits 10 n.natAbs).length > 4300)
+
+/-- `long_to_decimal_string`, Objects/longobject.c:2116-2290: `repr`/`str` of an exact
+int, which raises `ValueError` above 4300 digits. -/
+def intDecimalString (n : Int) : Py String :=
+  if intStrTooLong n then .error intStrLimitError else .ok (toString n)
+
 /-! ## Slice objects -/
 
 /-- A slice whose parts are ints or `None`. -/
@@ -185,6 +211,23 @@ def computeSlice (r : Range) (s : Slice) : Py Range := do
 /-- `PyNumber_AsSsize_t(v, NULL)`: saturates instead of raising
 (Objects/abstract.c, used by `_PyEval_SliceIndex`, Python/ceval.c:2949). -/
 def clampSsize (x : Int) : Int := if x < ssizeMin then ssizeMin else if x > ssizeMax then ssizeMax else x
+
+/-- `range_repr`, rangeobject.c:698-717: `PyNumber_AsSsize_t(r->step, NULL)` on the
+exact-int step clamps without error (:706; Objects/abstract.c:1468-1512), then
+`PyUnicode_FromFormat("range(%R, %R)" / "range(%R, %R, %R)")` (:712-716) calls
+`PyObject_Repr` on start, stop and (when the clamped step is not 1) step, stopping at
+the first failure (Objects/unicodeobject.c:3017-3031). -/
+def rangeRepr (r : Range) : Py String :=
+  let istep := clampSsize r.step
+  if istep == 1 then do
+    let a ← intDecimalString r.start
+    let b ← intDecimalString r.stop
+    return ("range(" ++ a ++ ", " ++ b ++ ")")
+  else do
+    let a ← intDecimalString r.start
+    let b ← intDecimalString r.stop
+    let c ← intDecimalString r.step
+    return ("range(" ++ a ++ ", " ++ b ++ ", " ++ c ++ ")")
 
 /-- `PySlice_Unpack`, sliceobject.c:218-262. -/
 def sliceUnpack (s : Slice) : Py (Int × Int × Int) := do

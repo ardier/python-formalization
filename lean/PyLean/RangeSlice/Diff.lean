@@ -26,6 +26,35 @@ def getRangeAt (j : Json) (key nargsKey : String) : Except String (Py Range) := 
 
 def getRange (j : Json) : Except String (Py Range) := getRangeAt j "r" "nargs"
 
+/-- A range field for the `repr` difftest: an int, or `[sign, k, d]` meaning
+`sign * 10**k + d` (the 4300-digit cases cannot travel through JSON as ints). -/
+def getBigField (v : Json) : Except String Int := do
+  match v.getInt? with
+  | .ok i => pure i
+  | .error _ =>
+    let arr ← v.getArr?
+    let some s := arr[0]? | throw "field: missing sign"
+    let some k := arr[1]? | throw "field: missing k"
+    let some d := arr[2]? | throw "field: missing d"
+    let s ← s.getInt?
+    let k ← k.getNat?
+    let d ← d.getInt?
+    pure (s * (10 : Int) ^ k + d)
+
+def getRangeBigAt (j : Json) (key nargsKey : String) : Except String (Py Range) := do
+  let arr ← (← j.getObjVal? key).getArr?
+  let nargs ← getNat j nargsKey
+  let some a := arr[0]? | throw "range: missing start"
+  let some b := arr[1]? | throw "range: missing stop"
+  let some c := arr[2]? | throw "range: missing step"
+  let b ← getBigField b
+  if nargs = 1 then return .ok (range1 b)
+  let a ← getBigField a
+  let c ← if nargs = 2 then pure none else some <$> getBigField c
+  return rangeNew a b c
+
+def getRangeBig (j : Json) : Except String (Py Range) := getRangeBigAt j "r" "nargs"
+
 def optInt : Json → Except String (Option Int)
   | .null => .ok none
   | v => some <$> v.getInt?
@@ -281,6 +310,9 @@ def run (fn : String) (j : Json) : Except String Json := do
     let kw ← optNames j "kw"
     let res := if (← getStr j "via") = "new" then rangeNewTp args kw else rangeVectorcall args kw
     return encPy encRange res
+  | "repr" =>
+    let r ← getRangeBig j
+    return encPy toJson (r >>= rangeRepr)
   | _ => pure ()
   let r ← getRange j
   match fn with
@@ -289,6 +321,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "getitem" =>
     let i ← getInt j "i"
     return encPy toJson (r >>= (computeRangeItem · i))
+  | "item" =>
+    let i ← getInt j "i"
+    return encPy toJson (r >>= fun r => rangeItem r i)
   | "slice" =>
     let s ← getSlice j
     return encPy encRange (r >>= (computeSlice · s))

@@ -13,6 +13,7 @@ an oracle failure is reported as a mismatch.
 
 import copy
 import itertools
+import os
 import sys
 import warnings
 
@@ -89,13 +90,46 @@ def rand_slice(rng, length):
     return [rand_slice_part(rng, length), rand_slice_part(rng, length), step]
 
 
+ONLY = os.environ.get("ONLY")
+
+
+def big_field(rng):
+    """A field as [sign, k, d] = sign * 10**k + d, around the 4300-digit limit."""
+    return [rng.choice([1, -1]), rng.choice([0, 1, 2, 4298, 4299, 4300, 4300, 4301, 4301, 5000]),
+            rng.choice([0, 1, -1, 7])]
+
+
+def dec_field(f):
+    if f is None or isinstance(f, int):
+        return f
+    s, k, d = f
+    return s * 10 ** k + d
+
+
+_SEQ_GETITEM = None
+
+
+def py_sequence_getitem(r, i):
+    """PySequence_GetItem(r, i): for i >= 0 it calls range's sq_item (range_item,
+    rangeobject.c:405-416) with i directly; for i < 0 it adds len(r) first and then
+    calls sq_item with that value."""
+    global _SEQ_GETITEM
+    if _SEQ_GETITEM is None:
+        import ctypes
+        f = ctypes.pythonapi.PySequence_GetItem
+        f.restype = ctypes.py_object
+        f.argtypes = [ctypes.py_object, ctypes.c_ssize_t]
+        _SEQ_GETITEM = f
+    return _SEQ_GETITEM(r, i)
+
+
 def gen_case(rng):
-    fn = rng.choice(["new", "len", "getitem", "slice", "contains", "index", "count", "eq",
+    fn = ONLY or rng.choice(["new", "len", "getitem", "slice", "contains", "index", "count", "eq",
                      "iter", "iterfor", "reversed", "setstate", "setstate_obj", "indices", "listslice", "slicehash",
                      "newobj", "newobj", "newobj", "subscript", "subscript", "richcmp", "hashkey",
-                     "search", "search", "search", "search"])
+                     "search", "search", "search", "search", "repr", "item", "item"])
     c = {"mod": "rangeslice", "fn": fn}
-    if rng.random() < 0.4:
+    if not ONLY and rng.random() < 0.4:
         return gen_sliceobj(rng, {"mod": "rangeslice", "fn": rng.choice(SLICE_FNS)})
     if fn == "newobj":
         return gen_newobj(rng, c)
@@ -121,6 +155,24 @@ def gen_case(rng):
     elem = lambda k: (r[0] if nargs > 1 else 0) + k * (r[2] if nargs == 3 and r[2] else 1)
     if fn == "getitem":
         c["i"] = rng.choice([0, 1, -1, L, -L, L - 1, -L - 1, edge_int(rng), rng.randint(-L - 2, L + 2)])
+    elif fn == "item":
+        # Small lengths so PySequence_GetItem's negative-index adjustment lands on any
+        # sq_item argument j (range_item(r, j)): i = j if j >= 0 else j - L.
+        Ls = rng.randint(0, 20)
+        a = edge_int(rng)
+        st = rng.choice([1, -1, 2, -2, 3, -3, edge_int(rng), edge_int(rng)]) or 1
+        b = a + Ls * st
+        c["r"] = [a, b, st]
+        c["nargs"] = 3
+        j = rng.choice([0, 1, -1, Ls, -Ls, Ls - 1, -Ls - 1, rng.randint(-Ls - 2, Ls + 2),
+                        M, -M - 1, M - 1, -M, -M - 1 + Ls, -M + Ls, rng.randint(-M - 1, M)])
+        if j < 0:
+            j = max(j, -M - 1 + Ls)
+        c["i"] = j
+        return c
+    elif fn == "repr":
+        c["r"] = [big_field(rng) if rng.random() < 0.25 else x for x in r]
+        return c
     elif fn == "slice":
         c["s"] = rand_slice(rng, L)
     elif fn in ("contains", "index", "count"):
@@ -652,7 +704,14 @@ def run_python(c):
                 else:
                     r = range.__new__(range, *args, **kw)
             return {"ok": enc_range(r)}
+        if fn == "repr":
+            r = make_range([dec_field(x) for x in c["r"]], c["nargs"])
+            return {"ok": repr(r)}
         r = make_range(c["r"], c["nargs"])
+        if fn == "item":
+            L = len(r)
+            j = c["i"]
+            return {"ok": py_sequence_getitem(r, j if j >= 0 else j - L)}
         if fn == "search":
             return {"ok": run_search(c, r)}
         if fn == "subscript":
@@ -727,6 +786,8 @@ def seq(a, b, s):
 def oracle(c, res):
     """Independent arithmetic checks of CPython's answer (huge ranges are never iterated)."""
     fn = c["fn"]
+    if fn == "repr":
+        return True
     if fn == "indices":
         if c["n"] < 0 or c["s"][2] == 0:
             return "exc" in res
@@ -749,7 +810,7 @@ def oracle(c, res):
     L, e = seq(a, b, s)
     if fn == "len":
         return res == ({"ok": L} if L <= M else {"exc": "OverflowError", "msg": res.get("msg")})
-    if fn == "getitem":
+    if fn in ("getitem", "item"):
         i = c["i"]
         if -L <= i < L:
             return res == {"ok": e(i % L)}

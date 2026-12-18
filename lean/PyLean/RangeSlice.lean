@@ -12,6 +12,7 @@ import PyLean.RangeSlice.RangeMisc
 import PyLean.RangeSlice.Objects
 import PyLean.RangeSlice.Search
 import PyLean.RangeSlice.IterChoice
+import PyLean.RangeSlice.Rows
 import PyLean.RangeSlice.SliceObjProps
 import PyLean.RangeSlice.SliceIdxTwin
 
@@ -258,7 +259,17 @@ def entries : List Entry := [
     statement := "For all Py_ssize_t i, j, _PySlice_FromIndices(i, j) (the key PySequence_GetSlice/SetSlice/DelSlice pass) is slice(i, j, None) with exact ints, and for every length 0 <= n <= sys.maxsize PySlice_GetIndicesEx of it gives o[i:j]'s positions: start and stop counted from the end when negative and clipped to [0, n], step 1, and max(0, stop - start) items."
     source := "Doc/c-api/sequence.rst:59-62 (PySequence_GetSlice: the equivalent of o[i1:i2])", status := .proven
     prop := ``FromIndicesSpec, thm := some ``fromIndicesSpec_proven
-    notes := "seqIdx is stated independently of adjustOne. Wrong functions rejected on 3.15.2 (_testlimitedcapi.sequence_delslice on a class recording its __delitem__ key): step 1 instead of None, start None for 0, swapped indices; (-sys.maxsize-1, sys.maxsize) with n = 7 gives (0, 7, 1, 7). Difftest fn fromindices (keys and their slice_getindicesex_func results)." }
+    notes := "seqIdx is stated independently of adjustOne. Wrong functions rejected on 3.15.2 (_testlimitedcapi.sequence_delslice on a class recording its __delitem__ key): step 1 instead of None, start None for 0, swapped indices; (-sys.maxsize-1, sys.maxsize) with n = 7 gives (0, 7, 1, 7). Difftest fn fromindices (keys and their slice_getindicesex_func results)." },
+  { id := "rangeslice-item", pyFile := "Objects/rangeobject.c", pyFns := ["range_item"]
+    statement := "For every well-formed range and every Py_ssize_t i, range_item (sq_item) converts i with PyLong_FromSsize_t (the exact int i) and calls compute_range_item: it answers start + i*step (i + L for negative i) for -L <= i < L and raises IndexError('range object index out of range') otherwise."
+    source := "rangeobject.c:405-416 (PyLong_FromSsize_t, then compute_range_item :353-404); Doc/builtins/stdtypes.rst:1807-1815 (r[i])", status := .proven
+    prop := ``RangeItemSpec, thm := some ``rangeItemSpec_proven
+    notes := "The PyLong_FromSsize_t allocation failure (MemoryError) is out of scope; sq_item takes a C Py_ssize_t so the property is over ssizeMin <= i <= ssizeMax. Wrong functions rejected on 3.15.2 through PySequence_GetItem (ctypes, which calls sq_item): returning the index instead of the element, Python negative indexing off by one, a different IndexError message. Difftest fn item." },
+  { id := "rangeslice-repr", pyFile := "Objects/rangeobject.c", pyFns := ["range_repr"]
+    statement := "For every well-formed range, repr is 'range(start, stop)' when step == 1 and 'range(start, stop, step)' otherwise, each field rendered by int repr in decimal; a field with more than 4300 digits (the default int/str digit limit) raises ValueError with CPython's message, the first such field in evaluation order (start, then stop, then step when printed) being the one reported."
+    source := "rangeobject.c:698-717; PyUnicode_FromFormat %R evaluates left to right and stops at the first failure (Objects/unicodeobject.c:3017-3031); long_to_decimal_string (Objects/longobject.c:2116-2290, limit :2125-2134)", status := .proven
+    prop := ``RangeReprSpec, thm := some ``rangeReprSpec_proven
+    notes := "PyNumber_AsSsize_t(step, NULL) (Objects/abstract.c:1468-1512) clamps an overflowing exact int to +-PY_SSIZE_T_MAX without leaving an error, so the :707 branch cannot fire and istep == 1 iff step == 1. Scope: the default 4300-digit limit (sys.set_int_max_str_digits is interpreter state). Wrong functions rejected on 3.15.2: always three fields (range(1, 10) prints two), step first, str for repr, omitting the digit-limit ValueError or reporting stop's when start is too long. Difftest fn repr (small and near-limit ints)." }
 ]
 
 end PyLean.RangeSlice
