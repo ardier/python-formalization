@@ -14,6 +14,7 @@ def PyLean.allEntries : List PyLean.Registry.Entry :=
   PyLean.MathInt.entries ++
   PyLean.StrSearch.entries ++
   PyLean.Accel.entries ++
+  PyLean.Bisect.entries ++
   PyLean.Decimal.entries ++
   PyLean.PyIO.entries ++
   PyLean.JsonMod.entries ++

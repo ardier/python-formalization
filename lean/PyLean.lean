@@ -23,6 +23,7 @@ import PyLean.StrSearch
 import PyLean.StrSearch.Diff
 import PyLean.Accel
 import PyLean.Accel.Diff
+import PyLean.Bisect
 import PyLean.Decimal
 import PyLean.Decimal.Diff
 import PyLean.PyIO
